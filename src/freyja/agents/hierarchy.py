@@ -15,6 +15,9 @@ class AgentName(StrEnum):
     FREYJA = "freyja"
     CLOYD_GIBBLER = "cloyd-gibbler"
     BENEDICT = "benedict"
+    AGENT_44 = "agent-44"
+    SMITH = "smith"
+    # Legacy shared maintenance worker. It is not a household-facing agent.
     MAINTENANCE = "maintenance"
 
 
@@ -22,6 +25,8 @@ class PersonName(StrEnum):
     FAMILY = "family"
     JOE = "joe"
     BETH = "beth"
+    LIAM = "liam"
+    SYSTEM = "system"
 
 
 class MaintenanceAuthority(StrEnum):
@@ -80,6 +85,8 @@ class AgentHierarchy:
         PersonName.FAMILY: AgentName.FREYJA,
         PersonName.JOE: AgentName.CLOYD_GIBBLER,
         PersonName.BETH: AgentName.BENEDICT,
+        PersonName.LIAM: AgentName.AGENT_44,
+        PersonName.SYSTEM: AgentName.SMITH,
     }
 
     def family_agent(self) -> AgentName:

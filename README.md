@@ -83,6 +83,26 @@ are marked private before they reach Atlas so cloud routing is blocked by
 default. Conversation IDs remain platform-specific and raw phone numbers are
 not forwarded in Director headers.
 
+### Freyja 6 household messaging
+
+Freyja 6 extends the protected messaging boundary to a five-agent household
+roster: Freyja (family), Cloyd Gibbler (Joe), Benedict (Beth), Agent 44 (Liam),
+and Agent Smith (bounded system operations). Each approved Signal or Discord
+sender is bound to exactly one owner and agent; a sender cannot select or cross
+into someone else's agent context. Jenna continues to route through Freyja
+until her personal-agent identity is explicitly selected.
+
+The optional Discord transport is disabled by default. It accepts only
+allowlisted direct messages, rejects media, embeds, components, groups, and
+duplicates, and sends only a terminal text response from Director. It uses a
+dedicated connector token; its Discord bot token stays in the transport rather
+than the Director. The legacy Iris parent-agent path is separately disabled by
+default and follows the same private, text-only, final-only boundary.
+
+For controlled, credential-free validation and operational enablement, see the
+[five-agent Discord runbook](docs/discord/freyja-6.2-five-agent-runbook.md) and
+[redacted acceptance evidence](docs/discord/freyja-6.2-acceptance-evidence.redacted.md).
+
 ## Certification CLI
 
 Run the default smoke certification gauntlet with the default Ollama provider:

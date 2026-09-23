@@ -138,6 +138,25 @@ class Settings(BaseSettings):
     telegram_poll_interval_seconds: float = 5.0
     telegram_state_dir: str = str(_default_state_dir() / "telegram")
 
+    # Discord is a private transport into the dedicated Iris parent-agent path.
+    # It stays disabled until controlled validation is recorded by an operator.
+    discord_parent_agent_enabled: bool = False
+    discord_parent_agent_url: str = ""
+    discord_parent_agent_token: str = ""
+    discord_allowed_user_ids: str = ""
+    discord_parent_user_id: int | None = None
+    discord_direct_messages_only: bool = True
+    discord_text_only: bool = True
+    discord_final_only: bool = True
+    discord_max_message_chars: int = 4000
+    discord_request_timeout_seconds: float = 30.0
+    discord_state_dir: str = str(_default_state_dir() / "discord-parent-agent")
+    discord_enabled: bool = False
+    discord_allowed_senders: str = ""
+    discord_director_url: str = "http://127.0.0.1:8000"
+    discord_connector_token: str = ""
+    discord_bot_token: str = ""
+
     weather_tool_enabled: bool = False
     home_assistant_base_url: str = ""
     home_assistant_access_token: str = ""

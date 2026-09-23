@@ -18,6 +18,19 @@ def test_health() -> None:
     assert response.json() == {"status": "healthy"}
 
 
+def test_endpoint_registry_lists_five_agents_and_disabled_discord_path() -> None:
+    response = client.get("/endpoints")
+    assert response.status_code == 200
+    data = response.json()
+    assert {agent["id"] for agent in data["agents"]} == {
+        "freyja", "cloyd-gibbler", "benedict", "agent-44", "smith"
+    }
+    discord = next(endpoint for endpoint in data["endpoints"] if endpoint["id"] == "discord-household-gateway")
+    assert discord["enabled"] is False
+    assert discord["delivery_mode"] == "final-only"
+    assert discord["content_mode"] == "text-only"
+
+
 def test_health_remains_public_when_connector_auth_is_enabled(monkeypatch) -> None:
     from freyja.config import settings
 

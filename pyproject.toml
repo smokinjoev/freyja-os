@@ -9,6 +9,7 @@ description = "A locally controlled personal-agent orchestration platform."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "discord.py>=2.4,<3",
     "fastapi",
     "httpx",
     "pydantic-settings",
@@ -25,7 +26,7 @@ freyja-identity-import-vcard = "freyja.cli.identity_import_vcard:main"
 freyja-identity-import-apple = "freyja.cli.identity_import_apple:main"
 
 [tool.setuptools]
-packages = ["certification", "connectors", "connectors.gmail", "connectors.imessage", "connectors.signal", "connectors.telegram", "freyja", "freyja.agents", "freyja.calendar", "freyja.cli", "freyja.identity", "freyja.memory", "freyja.tools"]
+packages = ["certification", "connectors", "connectors.discord", "connectors.gmail", "connectors.imessage", "connectors.signal", "connectors.telegram", "freyja", "freyja.agents", "freyja.calendar", "freyja.cli", "freyja.identity", "freyja.memory", "freyja.tools"]
 
 [tool.setuptools.package-dir]
 freyja = "src/freyja"

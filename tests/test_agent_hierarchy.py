@@ -52,6 +52,34 @@ def test_authenticated_people_message_only_their_primary_agent() -> None:
     assert joe.memory_principal.scope_key != beth.memory_principal.scope_key
 
 
+def test_all_five_household_agents_have_durable_primary_routes() -> None:
+    hierarchy = AgentHierarchy()
+
+    expected = {
+        PersonName.FAMILY: AgentName.FREYJA,
+        PersonName.JOE: AgentName.CLOYD_GIBBLER,
+        PersonName.BETH: AgentName.BENEDICT,
+        PersonName.LIAM: AgentName.AGENT_44,
+        PersonName.SYSTEM: AgentName.SMITH,
+    }
+    assert {person: hierarchy.primary_agent(person) for person in expected} == expected
+    assert hierarchy.primary_agents() == frozenset(expected.values())
+
+    for person, agent in expected.items():
+        routed = hierarchy.route_person_message(person=person, content="private message")
+        assert routed.recipient is agent
+        assert routed.memory_principal.client_subject == f"agent:{agent.value}"
+        assert routed.memory_principal.account_owner == f"person:{person.value}"
+
+
+def test_agent_44_and_smith_receive_private_handoff_results_only() -> None:
+    hierarchy = AgentHierarchy()
+    for owner, agent in ((PersonName.LIAM, AgentName.AGENT_44), (PersonName.SYSTEM, AgentName.SMITH)):
+        request = hierarchy.maintenance_request(requested_by=agent, owner=owner, objective="inspect status")
+        result = MaintenanceResult(request_id=request.request_id, owner=owner, requested_by=agent, result_recipient=agent, summary="final")
+        assert hierarchy.deliver_result(request, result, recipient=agent, owner=owner) == "final"
+
+
 def test_agent_cannot_delegate_for_another_agents_person() -> None:
     hierarchy = AgentHierarchy()
 

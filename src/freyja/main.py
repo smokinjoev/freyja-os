@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from freyja.agents import AgentHierarchy, PersonName
+from freyja.agents import AgentHierarchy, PersonName, household_agents
 from freyja.agents.approval_provider import PersistentApprovalProvider
 from freyja.agents.models import ApprovalStoreError, WritePilotResultWithApprovals
 from freyja.agents.runtime import SmithRuntime
@@ -172,7 +172,46 @@ async def endpoints() -> dict[str, Any]:
     lmstudio_reachable = await _openai_health(settings.lmstudio_base_url) if settings.lmstudio_enabled else False
     vision_reachable = await _openai_health(settings.vision_base_url) if settings.vision_provider == "local" else False
     return {
+        "agents": [
+            {
+                "id": agent.agent_id,
+                "name": agent.display_name,
+                "owner": agent.owner,
+                "active": agent.active,
+                "channels": ["signal", "discord"] if agent.active else [],
+            }
+            for agent in household_agents.all()
+            if agent.active
+        ],
         "endpoints": [
+            {
+                "id": "discord-household-gateway",
+                "name": "Discord Household Gateway",
+                "node": "Iris",
+                "role": "private direct-message routing to the five-agent roster",
+                "provider": "discord-transport",
+                "base_url": settings.discord_director_url,
+                "model": "",
+                "enabled": settings.discord_enabled,
+                "reachable": False,
+                "delivery_mode": "final-only",
+                "content_mode": "text-only",
+                "recommended_for": ["private Discord direct messages"],
+            },
+            {
+                "id": "iris-discord-parent-agent",
+                "name": "Iris Discord Parent Agent",
+                "node": "Iris",
+                "role": "private Discord parent-agent delegation",
+                "provider": "dedicated-parent-agent",
+                "base_url": settings.discord_parent_agent_url,
+                "model": "",
+                "enabled": settings.discord_parent_agent_enabled,
+                "reachable": False,
+                "delivery_mode": "final-only",
+                "content_mode": "text-only",
+                "recommended_for": ["private Discord direct messages"],
+            },
             {
                 "id": "vulcan-general",
                 "name": "Vulcan General",
