@@ -200,6 +200,25 @@ def _session_config(alias_or_session: str) -> dict[str, str]:
     return {}
 
 
+def _session_prompt_alias(alias_or_session: str) -> str:
+    """Retain host-specific instructions when callers use a durable session ID."""
+    if not alias_or_session.startswith("ses_"):
+        return alias_or_session
+    aliases = _load_aliases()
+    entry = aliases.get(alias_or_session)
+    if isinstance(entry, dict) and entry.get("prompt_alias"):
+        return str(entry["prompt_alias"])
+    # Older registries did not persist prompt context. Recover it only from
+    # an alias that still points to this exact session, never from host guesses.
+    for alias, entry in aliases.items():
+        if not alias.startswith("ses_") and (
+            entry == alias_or_session
+            or isinstance(entry, dict) and entry.get("session") == alias_or_session
+        ):
+            return str(entry.get("prompt_alias") or alias) if isinstance(entry, dict) else alias
+    return alias_or_session
+
+
 def _recent_action(parts: list[dict[str, Any]]) -> dict[str, Any] | None:
     for part in reversed(parts):
         if part.get("type") != "tool":
@@ -314,6 +333,7 @@ async def _opencode_start(request: ToolExecutionRequest) -> dict[str, Any]:
         old_session = str(previous_config["session"])
         aliases[old_session] = {
             "session": old_session,
+            "prompt_alias": str(previous_config.get("prompt_alias") or alias),
             "base_url": str(previous_config.get("base_url") or existing_config.get("base_url") or settings.opencode_base_url),
             "username": str(previous_config.get("username") or existing_config.get("username") or settings.opencode_username),
             **({"password_file": str(previous_config["password_file"])} if previous_config.get("password_file") else {}),
@@ -321,6 +341,7 @@ async def _opencode_start(request: ToolExecutionRequest) -> dict[str, Any]:
     aliases[alias] = {
         "base_url": existing_config.get("base_url") or str(previous_config.get("base_url") or settings.opencode_base_url),
         "session": result["id"],
+        "prompt_alias": alias,
         "username": existing_config.get("username") or str(previous_config.get("username") or settings.opencode_username),
     }
     password_file = existing_config.get("password_file") or previous_config.get("password_file")
@@ -330,6 +351,7 @@ async def _opencode_start(request: ToolExecutionRequest) -> dict[str, Any]:
     # replaces the alias's current session.
     aliases[str(result["id"])] = {
         "session": str(result["id"]),
+        "prompt_alias": alias,
         "base_url": aliases[alias]["base_url"],
         "username": aliases[alias]["username"],
         **({"password_file": aliases[alias]["password_file"]} if aliases[alias].get("password_file") else {}),
@@ -367,11 +389,13 @@ async def _opencode_send(request: ToolExecutionRequest) -> dict[str, Any]:
         aliases[alias] = {
             "base_url": settings.opencode_base_url,
             "session": start_result["id"],
+            "prompt_alias": alias,
             "username": settings.opencode_username,
         }
         aliases[str(start_result["id"])] = {
             "base_url": settings.opencode_base_url,
             "session": start_result["id"],
+            "prompt_alias": alias,
             "username": settings.opencode_username,
         }
         _save_aliases(aliases)
@@ -386,7 +410,7 @@ async def _opencode_send(request: ToolExecutionRequest) -> dict[str, Any]:
             "model": MODEL,
             "agent": "build",
             "tools": {"task": False, "subagent": False},
-            "parts": [{"type": "text", "text": _guard_prompt(prompt, alias=alias)}],
+            "parts": [{"type": "text", "text": _guard_prompt(prompt, alias=_session_prompt_alias(alias))}],
         },
         base_url=session_config.get("base_url"),
         username=session_config.get("username"),
