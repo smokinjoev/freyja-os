@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
+import os
 from zoneinfo import ZoneInfo
 
 from freyja.calendar.models import AvailabilityRule, CalendarEvent, CalendarMember, CalendarPreference, RankedTimeOption, TimeWindow
-from freyja.calendar.providers import CalendarProvider, InMemoryCalendarProvider
+from freyja.calendar.providers import CalendarProvider, GoogleCalendarProvider, InMemoryCalendarProvider
 from freyja.identity import IdentityService, default_identity_service
 
 
@@ -17,7 +18,8 @@ class CalendarService:
         members: list[CalendarMember] | None = None,
         identity_service: IdentityService | None = None,
     ) -> None:
-        self._providers = providers or {"memory": InMemoryCalendarProvider()}
+        self._providers = providers or _default_providers()
+        self._default_provider = "google" if "google" in self._providers else "memory"
         self._identity_service = identity_service or default_identity_service()
         self._members = {member.canonical_person_id: member for member in members or _default_family()}
 
@@ -100,12 +102,13 @@ class CalendarService:
         end: datetime,
         member_ids: list[str] | None = None,
         calendar_id: str | None = None,
-        provider_name: str = "memory",
+        provider_name: str | None = None,
         location: str | None = None,
         description: str | None = None,
     ) -> CalendarEvent:
         members = self._selected_members(member_ids)
         target_calendar = calendar_id or members[0].all_calendar_ids()[0]
+        provider_name = provider_name or self._default_provider
         provider = self._providers[provider_name]
         return await provider.create_event(
             CalendarEvent(
@@ -126,16 +129,16 @@ class CalendarService:
         *,
         event_id: str,
         updates: dict,
-        provider_name: str = "memory",
+        provider_name: str | None = None,
     ) -> CalendarEvent | None:
         updates = dict(updates)
         for key in ("start", "end"):
             if isinstance(updates.get(key), str):
                 updates[key] = parse_datetime(updates[key])
-        return await self._providers[provider_name].modify_event(event_id, updates)
+        return await self._providers[provider_name or self._default_provider].modify_event(event_id, updates)
 
-    async def delete_event(self, *, event_id: str, provider_name: str = "memory") -> bool:
-        return await self._providers[provider_name].delete_event(event_id)
+    async def delete_event(self, *, event_id: str, provider_name: str | None = None) -> bool:
+        return await self._providers[provider_name or self._default_provider].delete_event(event_id)
 
     async def find_time(
         self,
@@ -303,6 +306,18 @@ def _default_family() -> list[CalendarMember]:
             availability_rules=(default_rule,),
         ),
     ]
+
+
+def _default_providers() -> dict[str, CalendarProvider]:
+    if os.getenv("GOOGLE_CALENDAR_ENABLED", "false").lower() in {"1", "true", "yes", "on"}:
+        calendar_id = os.environ["GOOGLE_CALENDAR_FAMILY_ID"]
+        return {"google": GoogleCalendarProvider(
+            client_path=os.getenv("GOOGLE_CALENDAR_CLIENT_PATH", "/app/secrets/google-calendar-oauth-client.json"),
+            token_path=os.getenv("GOOGLE_CALENDAR_TOKEN_PATH", "/app/secrets/google-calendar-oauth-token.json"),
+            service_account_path=os.getenv("GOOGLE_CALENDAR_SERVICE_ACCOUNT_PATH", ""),
+            default_calendar_id=calendar_id,
+        )}
+    return {"memory": InMemoryCalendarProvider()}
 
 
 def _ceil_to_step(value: datetime, step_minutes: int) -> datetime:

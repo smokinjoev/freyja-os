@@ -38,7 +38,7 @@ FREYJA_SYSTEM_PROMPT = (
 )
 
 FREYJA_TOOL_CALL_INSTRUCTION = (
-    "You may invoke a single registered read-only tool by emitting exactly one block: "
+    "You may invoke a single registered tool by emitting exactly one block: "
     "<freyja_tool_call>{\"tool_name\":\"<tool_name>\",\"arguments\":{}}</freyja_tool_call>. "
     "The arguments object must match the tool's JSON schema. "
     "When you do not need a tool, or when you have enough information to answer, "

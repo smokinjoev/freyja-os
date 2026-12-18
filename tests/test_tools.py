@@ -109,7 +109,15 @@ def test_discovery(registry: ToolRegistry) -> None:
         "home_assistant_inventory_changes",
         "home_assistant_control_state",
         "memory_recall_shared",
-    }
+        "email_reminder_candidates",
+            "email_reminder_resolve",
+            "email_reminder_apply_feedback",
+            "email_reminder_mark_junk",
+            "scheduled_reminder_list",
+            "scheduled_reminder_create",
+            "scheduled_reminder_update",
+            "scheduled_reminder_stop",
+        }
 
 
 def test_disable_tool_rejects_execution(registry: ToolRegistry) -> None:
@@ -393,7 +401,7 @@ def test_api_list_tools(client: TestClient, registry: ToolRegistry) -> None:
     response = client.get("/tools")
     assert response.status_code == 200
     tools = response.json()["tools"]
-    assert len(tools) == 26
+    assert len(tools) == 34
 
 
 def test_api_get_tool(client: TestClient, registry: ToolRegistry) -> None:

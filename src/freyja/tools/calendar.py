@@ -75,7 +75,7 @@ async def _create_event(request: ToolExecutionRequest) -> dict:
         end=parse_datetime(args["end"]),
         member_ids=_member_ids(request),
         calendar_id=args.get("calendar_id"),
-        provider_name=args.get("provider", "memory"),
+        provider_name=args.get("provider"),
         location=args.get("location"),
         description=args.get("description"),
     )
@@ -87,7 +87,7 @@ async def _modify_event(request: ToolExecutionRequest) -> dict:
     event = await get_calendar_service().modify_event(
         event_id=args["event_id"],
         updates=args.get("updates", {}),
-        provider_name=args.get("provider", "memory"),
+        provider_name=args.get("provider"),
     )
     return {"event": event.to_dict() if event else None, "modified": event is not None}
 
@@ -96,7 +96,7 @@ async def _delete_event(request: ToolExecutionRequest) -> dict:
     args = request.arguments
     deleted = await get_calendar_service().delete_event(
         event_id=args["event_id"],
-        provider_name=args.get("provider", "memory"),
+        provider_name=args.get("provider"),
     )
     return {"deleted": deleted}
 

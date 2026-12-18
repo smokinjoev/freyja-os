@@ -1,3 +1,5 @@
+from typing import Any
+
 import httpx
 
 from freyja.config import settings
@@ -40,6 +42,7 @@ class OpenRouterClient:
         prompt: str,
         model: str | None = None,
         tools_required: bool = False,
+        tools: list[Any] | None = None,
     ) -> dict:
         target_model = model or self.model
         if not self.api_key:
@@ -58,6 +61,20 @@ class OpenRouterClient:
                 {"role": "user", "content": prompt},
             ],
         }
+        if tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.input_schema or {"type": "object", "properties": {}},
+                    },
+                }
+                for tool in tools
+            ]
+            if tools_required:
+                payload["tool_choice"] = "required"
 
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
@@ -77,8 +94,11 @@ class OpenRouterClient:
         message = choice.get("message", {})
         usage = data.get("usage", {})
 
-        return {
+        result = {
             "model": data.get("model", target_model),
             "response": message.get("content", ""),
             "usage": usage,
         }
+        if message.get("tool_calls"):
+            result["tool_calls"] = message["tool_calls"]
+        return result

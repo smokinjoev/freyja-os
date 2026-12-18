@@ -68,6 +68,26 @@ Apple-native connector path. Both adapters enforce sender policy in their
 gateways, map approved senders to memory principals, forward requests to
 `/route`, and return sanitized responses.
 
+### Email reminder monitor
+
+Freyja can scan a Gmail inbox for explicit action requests with dates, save
+deduplicated reminder candidates locally, and expose the pending review queue
+through the read-only `email_reminder_candidates` Director tool. The monitor
+opens IMAP in read-only mode and uses `BODY.PEEK[]`; it does not mark messages
+read, send or delete mail, or create calendar events.
+
+Configure the `GMAIL_INBOX_*` values in `.env`, using a dedicated Gmail app
+password, then run one scan or keep the monitor running:
+
+```bash
+python3 scripts/run-gmail-reminder-monitor.py
+python3 scripts/run-gmail-reminder-monitor.py --watch
+```
+
+Candidates remain `pending` until a later trusted workflow accepts or dismisses
+them. The initial extractor intentionally requires both action language and an
+explicit date to reduce false positives.
+
 Allowed senders may be plain platform addresses for backward compatibility or
 family aliases for multi-user support:
 

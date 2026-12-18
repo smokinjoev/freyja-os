@@ -96,3 +96,26 @@ stable.
 
 Keep the populated `.env`, generated reports that contain sensitive prompts, and
 runtime `data/` directory untracked as appropriate.
+
+## Optional Gmail reminder monitor
+
+Set `GMAIL_IMAP_USERNAME` and `GMAIL_IMAP_APP_PASSWORD` in the protected Compose
+`.env`, then start the opt-in profile:
+
+```bash
+docker compose --env-file deploy/compose/director/.env \
+  -f deploy/compose/director/compose.yaml \
+  --profile gmail-reminders up -d --build
+```
+
+The monitor checks recent messages every 15 minutes by default. It opens Gmail
+read-only, does not change message flags, and writes reminder candidates to the
+same `/app/data/gmail-reminders.sqlite3` database that Director reads.
+
+### Optional Signal “mark as junk” action
+
+To let the inbox owner explicitly move one identified reminder source email to
+Gmail Spam from Signal, set `GMAIL_INBOX_ACTIONS_ENABLED=true` in that same
+protected `.env` and recreate the Director container. The action first resolves
+one candidate by its exact Gmail Message-ID; it does not delete email or create
+sender-wide rules.

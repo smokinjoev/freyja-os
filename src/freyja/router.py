@@ -889,7 +889,7 @@ class Router:
         evidence: RuntimeEvidence | None = None,
         started: float | None = None,
     ) -> RoutingResult:
-        """Run a bounded read-only tool loop with a provider client.
+        """Run a bounded tool loop with a provider client.
 
         The model is sent the original prompt. If its response contains a
         ``<freyja_tool_call>...</freyja_tool_call>`` block, the requested tool
@@ -901,11 +901,24 @@ class Router:
         tool_history: list[dict[str, Any]] = []
         max_iterations = min(max(1, settings.chat_max_tool_iterations), 50)
         max_output_chars = max(0, settings.chat_max_tool_output_chars)
+        available_tools = registry.list_tools()
+        action_mode = any(marker in request.prompt for marker in (
+            "SCHEDULED REMINDER MODE:", "REMINDER FEEDBACK MODE:",
+            "EMAIL JUNK MODE:", "CALENDAR ACTION MODE:",
+        ))
+        if "SCHEDULED REMINDER MODE:" in request.prompt:
+            available_tools = [tool for tool in available_tools if tool.name.startswith("scheduled_reminder_")]
 
         for iteration in range(max_iterations):
             prompt_parts = [
                 self._prompt_for_provider(request, decision.provider, memory_principal, evidence)
             ]
+            if action_mode and not tool_history:
+                prompt_parts.append(
+                    "\n\nA registered tool call is required for this request. Do not answer from "
+                    "memory or inference. First emit exactly one tool call, then base the final "
+                    "answer only on confirmed tool results."
+                )
             for idx, entry in enumerate(tool_history, start=1):
                 serialized = self._serialize_tool_output(entry["output"], max_output_chars)
                 prompt_parts.append(
@@ -914,7 +927,7 @@ class Router:
                 )
             if tool_history:
                 prompt_parts.append(
-                    "\n\nIf you need another read-only tool to answer, emit one "
+                    "\n\nIf you need another registered tool to answer, emit one "
                     "<freyja_tool_call> block. Otherwise respond with your final answer."
                 )
             prompt = "".join(prompt_parts)
@@ -922,10 +935,9 @@ class Router:
             chat_kwargs: dict[str, Any] = {
                 "prompt": prompt,
                 "model": decision.model or None,
-                "tools_required": True,
+                "tools_required": not tool_history,
+                "tools": available_tools,
             }
-            if decision.provider in {"ollama", "local_reasoning"}:
-                chat_kwargs["tools"] = registry.list_tools()
             if decision.provider == "local_reasoning":
                 chat_kwargs["output_tokens"] = settings.ollama_default_output_tokens
             response = await client.chat(**chat_kwargs)
@@ -981,6 +993,14 @@ class Router:
             clean_content = self._strip_tool_markers(content)
 
             if tool_call is None:
+                if action_mode and not tool_history:
+                    return self._routing_result(
+                        decision=decision,
+                        response="I couldn't verify or complete that action just now. Please try again.",
+                        tool_results=[],
+                        evidence=evidence,
+                        started=started,
+                    )
                 return self._routing_result(
                     decision=decision,
                     response=clean_content,
@@ -1132,6 +1152,32 @@ class Router:
                 return self._routing_result(
                     decision=decision,
                     response=failure_response,
+                    tool_results=list(tool_history),
+                    evidence=evidence,
+                    started=started,
+                )
+
+            if "SCHEDULED REMINDER MODE:" in request.prompt and tool_name.startswith("scheduled_reminder_"):
+                output = execution_result.output
+                if output.get("error"):
+                    return self._routing_result(
+                        decision=decision, response=str(output["error"]),
+                        tool_results=list(tool_history), evidence=evidence, started=started,
+                    )
+                if tool_name == "scheduled_reminder_list":
+                    # A list is also the prerequisite for update/stop. Let the
+                    # next iteration finish the requested action or summarize.
+                    continue
+                elif tool_name == "scheduled_reminder_stop":
+                    grounded_response = "I stopped that reminder." if output.get("stopped") else "I couldn't find that active reminder."
+                elif tool_name == "scheduled_reminder_update":
+                    grounded_response = "I updated that reminder." if output.get("updated") else "I couldn't update that reminder."
+                else:
+                    grounded_response = "I created that reminder." if output.get("created") else "I couldn't create that reminder."
+                await self._record_memory(request, decision, grounded_response, evidence)
+                return self._routing_result(
+                    decision=decision,
+                    response=grounded_response,
                     tool_results=list(tool_history),
                     evidence=evidence,
                     started=started,
@@ -1953,6 +1999,19 @@ class Router:
                 arguments = function.get("arguments") or {}
                 if isinstance(name, str) and isinstance(arguments, dict):
                     return {"tool_name": name, "arguments": arguments}
+        if provider == "openrouter":
+            calls = response.get("tool_calls") or []
+            if calls:
+                function = calls[0].get("function", {})
+                name = function.get("name")
+                raw_arguments = function.get("arguments") or {}
+                if isinstance(raw_arguments, str):
+                    try:
+                        raw_arguments = json.loads(raw_arguments)
+                    except json.JSONDecodeError:
+                        raw_arguments = {}
+                if isinstance(name, str) and isinstance(raw_arguments, dict):
+                    return {"tool_name": name, "arguments": raw_arguments}
         return self._parse_tool_call(content)
 
     def _parse_tool_call(self, content: str) -> dict[str, Any] | None:

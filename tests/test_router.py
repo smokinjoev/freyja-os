@@ -710,6 +710,46 @@ async def test_openrouter_fallback_avoids_sub_3b_chat(router: Router, reset_sett
 
 
 class TestToolLoop:
+    async def test_reminder_list_continues_to_requested_update(self, router, monkeypatch, registry):
+        monkeypatch.setattr(settings, "ollama_model", "qwen2.5:7b")
+        monkeypatch.setattr(settings, "ollama_min_chat_parameters_b", 3)
+        router.ollama_client.healthy.return_value = True
+        updates = []
+
+        async def list_reminders(request):
+            return {"reminders": [{"reminder_id": "meds", "text": "Medication"}]}
+
+        async def update_reminder(request):
+            updates.append(request.arguments)
+            return {"updated": True}
+
+        registry.unregister("scheduled_reminder_list")
+        registry.unregister("scheduled_reminder_update")
+        registry.register(ToolDefinition(name="scheduled_reminder_list", description="List"), list_reminders)
+        registry.register(ToolDefinition(name="scheduled_reminder_update", description="Update",
+            input_schema={"type": "object", "properties": {"reminder_id": {"type": "string"}}}), update_reminder)
+        router.ollama_client.chat.side_effect = [
+            {"message": {"content": self._tool_call("scheduled_reminder_list")}},
+            {"message": {"content": self._tool_call("scheduled_reminder_update", {"reminder_id": "meds"})}},
+        ]
+        result = await router.execute(RouteRequest(
+            prompt="SCHEDULED REMINDER MODE: Move my medication reminder to 1 PM.",
+            provider="local", tools_required=True,
+        ))
+        assert updates == [{"reminder_id": "meds"}]
+        assert result.response == "I updated that reminder."
+
+    async def test_calendar_action_cannot_claim_success_without_tool(self, router, monkeypatch, registry):
+        monkeypatch.setattr(settings, "ollama_model", "qwen2.5:7b")
+        monkeypatch.setattr(settings, "ollama_min_chat_parameters_b", 3)
+        router.ollama_client.healthy.return_value = True
+        router.ollama_client.chat.return_value = {"message": {"content": "Created it."}}
+        result = await router.execute(RouteRequest(
+            prompt="CALENDAR ACTION MODE: Add an appointment tomorrow.", provider="local", tools_required=True,
+        ))
+        assert "couldn't verify" in result.response
+        assert result.tool_results == []
+
     @pytest.fixture
     def registry(self) -> ToolRegistry:
         r = ToolRegistry(audit_enabled=False)

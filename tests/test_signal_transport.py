@@ -34,6 +34,26 @@ def native_event(text: str = "Hello Freyja") -> dict:
     }
 
 
+def synced_event(text: str = "I handled the bill", timestamp: int = TIMESTAMP_MS) -> dict:
+    return {
+        "envelope": {
+            "source": ACCOUNT,
+            "sourceNumber": ACCOUNT,
+            "timestamp": timestamp,
+            "syncMessage": {
+                "sentMessage": {
+                    "destination": ACCOUNT,
+                    "destinationNumber": ACCOUNT,
+                    "timestamp": timestamp,
+                    "message": text,
+                    "attachments": [],
+                }
+            },
+        },
+        "account": ACCOUNT,
+    }
+
+
 def transport_settings() -> SignalSettings:
     return SignalSettings(
         _env_file=None,
@@ -53,6 +73,13 @@ def test_parse_native_receive_payload():
     assert message.group_id is None
 
 
+def test_sync_message_to_another_person_is_not_an_agent_request():
+    event = synced_event("Please pay the invoice")
+    event["envelope"]["syncMessage"]["sentMessage"]["destinationNumber"] = SENDER
+    with pytest.raises(UnsupportedSignalEvent, match="note to self"):
+        SignalRestTransport.parse_event(event)
+
+
 def test_parse_json_rpc_wrapped_payload():
     event = {
         "jsonrpc": "2.0",
@@ -68,6 +95,14 @@ def test_parse_json_rpc_wrapped_payload():
     assert message.sender == SENDER
     assert message.text == "Wrapped message"
     assert message.message_id == f"{SENDER}:{TIMESTAMP_MS}"
+
+
+def test_parse_linked_device_note_to_self_message():
+    message = SignalRestTransport.parse_event(synced_event())
+
+    assert message.sender == ACCOUNT
+    assert message.text == "I handled the bill"
+    assert message.is_sync_message is True
 
 
 @pytest.mark.parametrize(
@@ -162,6 +197,49 @@ async def test_self_message_is_not_forwarded_or_replied_to():
 
     assert replies == []
     gateway.handle.assert_not_awaited()
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_linked_device_note_to_self_message_is_forwarded():
+    gateway = AsyncMock()
+    gateway.handle.return_value = OutboundResponse(recipient=ACCOUNT, text="Got it")
+
+    def handle_request(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=[synced_event()], request=request)
+        return httpx.Response(201, json={"timestamp": "1721908800999"}, request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle_request))
+    transport = SignalRestTransport(gateway, transport_settings(), client)
+
+    await transport.poll_once()
+
+    gateway.handle.assert_awaited_once()
+    assert gateway.handle.await_args.args[0].is_sync_message is True
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_own_outbound_sync_echo_is_suppressed():
+    gateway = AsyncMock()
+    calls = 0
+
+    def handle_request(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if request.method == "POST":
+            return httpx.Response(201, json={"timestamp": str(TIMESTAMP_MS)}, request=request)
+        return httpx.Response(200, json=[synced_event("Freyja reply")], request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle_request))
+    transport = SignalRestTransport(gateway, transport_settings(), client)
+    await transport.send(OutboundResponse(recipient=ACCOUNT, text="Freyja reply"))
+
+    await transport.poll_once()
+
+    gateway.handle.assert_not_awaited()
+    assert calls == 2
     await client.aclose()
 
 
