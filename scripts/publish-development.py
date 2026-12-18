@@ -21,7 +21,9 @@ ref = 'refs/remotes/iris-development/' + branch
 def git(*args):
     return subprocess.check_output(['git', '-C', repo, *args], text=True).strip()
 git('check-ref-format', 'refs/heads/' + branch)
-git('fetch', '--no-tags', source, 'refs/heads/' + branch + ':' + ref)
+# Noninteractive SSH lacks the desktop agent; select the existing Iris key.
+git('-c', 'core.sshCommand=ssh -o BatchMode=yes -o IdentitiesOnly=yes -i /home/joe/.ssh/vulcan_to_iris_ed25519',
+    'fetch', '--no-tags', source, 'refs/heads/' + branch + ':' + ref)
 if git('rev-parse', ref) != expected:
     raise SystemExit('Iris changed during publication; inspect both copies and retry.')
 # Normal push rejects a non-fast-forward; it never rewrites shared history.

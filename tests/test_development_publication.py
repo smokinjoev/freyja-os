@@ -19,6 +19,9 @@ def test_relay_fetches_exact_commit_and_pushes_without_force(monkeypatch):
     monkeypatch.setitem(sys.modules, 'subprocess', SimpleNamespace(
         check_output=output, run=lambda args, **kwargs: calls.append(args)))
     exec(publication.publication_script('codex/example', 'abc123'), {})
+    fetch = next(call for call in calls if 'fetch' in call)
+    assert 'IdentitiesOnly=yes' in fetch[4]
+    assert 'vulcan_to_iris_ed25519' in fetch[4]
     assert calls[-1] == ['git', '-C', '/home/joe/freyja-dev', 'push', 'origin', 'abc123:refs/heads/codex/example']
     assert not any(arg in ('--force', 'reset', 'checkout', 'clean') for call in calls for arg in call)
 
