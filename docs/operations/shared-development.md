@@ -8,7 +8,7 @@ source; Git does not synchronize unsaved or uncommitted changes. Vulcan's path i
 an alias to `/home/joe/.codex/worktrees/unify-freyja/freyja-os`.
 
 Before work, use `git status --short --branch`, then `git pull --ff-only` when the
-checkout is clean. After validating work, commit and `git push` before switching
+checkout is clean. After validating work, commit and `git publish` before switching
 computers. If either copy is dirty or histories diverge, preserve the changes and
 resolve them explicitly. Do not force-push or reset a host to match the other.
 
@@ -68,3 +68,32 @@ iMessage manifest consistency before proceeding.
 The optional Hermes feedback adapter tests use `pip install -e ".[hermes]"`
 and `python -m pytest ops/hermes/family/test_hermes_feedback.py`; they run against
 a local mock server, not the household deployment.
+
+For tests on macOS over noninteractive SSH, include Homebrew in PATH
+(`PATH=/opt/homebrew/bin:$PATH`) so the browser-game verifier can find Node.
+Use the development checkout's own `.venv`; do not install into a service environment.
+
+## Publishing from either computer
+
+`git publish` is configured locally in both development checkouts. On Vulcan it
+is an alias for `git push`. Iris's noninteractive GitHub keychain credential is
+unavailable; its alias runs `.venv/bin/python scripts/publish-development.py`.
+That command uses existing SSH access to Vulcan, fetches the committed Iris
+branch into a remote-tracking ref, verifies the exact commit, and performs a
+normal GitHub push through Vulcan's existing access. No credentials are copied.
+It refuses dirty checkouts and release branches, and never force-pushes or
+changes Vulcan's working files. Vulcan must be reachable. After publishing from
+Iris, run `git pull --ff-only` on Vulcan before editing there. Direct authenticated
+GitHub publishing can replace the relay later without changing repository history.
+
+## Consolidation validation (December 17, 2026)
+
+The combined application suite passed on Linux/Python 3.13 (2,077 passed, six
+skipped) and macOS/Python 3.12 (2,082 passed, one skipped). Four additional relay
+unit tests passed on Linux. The optional Hermes adapter suite passed four tests
+on each host; one OpenWebUI compaction integration test requires its deployment
+package and was skipped. Compilation, repository hygiene, whitespace and lock
+consistency checks passed. Service PIDs stayed unchanged and the three checked
+Director/OpenAI health endpoints returned HTTP 200/healthy. The live source
+snapshots still matched their original hashes. These checks establish source
+consolidation and service preservation, not deployment of the new branch.

@@ -7,7 +7,9 @@
   compare HEAD with its upstream. Fast-forward only when the checkout is clean.
 - Preserve local edits. Never use reset/clean, force-push, or overwrite another
   host's work to synchronize. Resolve divergence on a new branch/worktree.
-- Commit and push completed work before changing computers. On the other host,
+- Commit and publish completed work (`git publish`) before changing computers.
+  On Vulcan this aliases `git push`; on Iris it uses the existing SSH publication
+  relay described in shared-development.md. On the other host,
   run `git pull --ff-only` before starting. Uncommitted edits do not synchronize.
 - Runtime directories are deployments, not development workspaces:
   Vulcan `/home/joe/freyja-os-consolidation`; Iris
