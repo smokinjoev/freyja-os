@@ -6,7 +6,7 @@ import time
 JOE_USER_ID = "37fb033a-a2d0-46f2-986d-e22bf8355fa3"
 MODEL_ID = "qwen3.8-tools:27b"
 BASE_MODEL_ID = "qwen3.8:27b"
-STATUS_TOOL_IDS = ["atlas_status", "vulcan_status", "vulcan_free_ram"]
+STATUS_TOOL_IDS = ["atlas_status", "vulcan_status", "vulcan_free_ram", "openweb_search"]
 
 
 con = sqlite3.connect("/app/backend/data/webui.db")
@@ -14,12 +14,12 @@ con.row_factory = sqlite3.Row
 
 meta = {
     "profile_image_url": "/static/favicon.png",
-    "description": "Qwen 3.8 27B with safe Atlas and Vulcan status tools enabled by default.",
+    "description": "Qwen 3.8 27B with web and image search plus safe Atlas and Vulcan status tools.",
     "capabilities": {
         "file_context": True,
         "vision": False,
         "file_upload": False,
-        "web_search": False,
+        "web_search": True,
         "image_generation": False,
         "code_interpreter": False,
         "terminal": False,

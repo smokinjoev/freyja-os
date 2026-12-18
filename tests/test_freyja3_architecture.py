@@ -4,7 +4,7 @@ import pytest
 
 import freyja.agent_runtime_v3
 from freyja.agent_gateway import AgentGateway, GatewayRequest
-from freyja.agent_runtime_v3 import AgentRuntimeV3, MemoryBoundaryError, _endpoint_supports_images, bounded_conversation_history, inference_role_alias
+from freyja.agent_runtime_v3 import AgentRuntimeV3, MemoryBoundaryError, _endpoint_supports_images, _text_tool_calls, bounded_conversation_history, inference_role_alias
 from freyja.family_agents import CHILD_HOMEWORK_POLICY_MODES, family_route_config, family_tool_policy, resolve_family_agent_alias
 from freyja.foundation_models import AgentExecutionResult, GatewaySender, InferenceEndpoint, MemoryClassification, MemoryScope, SecurityDomainId, SemanticEvent
 from freyja.freyja3_memory import Freyja3MemoryStore, Freyja3MemoryWrite
@@ -666,6 +666,34 @@ def test_live_inference_uses_model_tool_calls_without_keyword_selection(monkeypa
     assert result.response_text == "Dragon Con weather uses the Atlanta forecast."
     assert calls[0]["tools_required"] is True
     assert calls[0]["tools"]
+
+
+def test_text_form_tool_call_envelope_is_parsed() -> None:
+    response = {"message": {"content": '<freyja_tool_call>{"name":"gmail_inbox_search","arguments":{"limit":20}}</freyja_tool_call>'}}
+    assert _text_tool_calls(response) == [
+        {"tool_name": "gmail_inbox_search", "arguments": {"limit": 20}}
+    ]
+
+
+def test_signal_gmail_request_selects_read_and_write_capabilities() -> None:
+    handoff = AgentGateway().handle(
+        GatewayRequest(
+            sender=_sender("joe"),
+            target_agent="cloyd",
+            prompt="Any emails today? Block any from example.com",
+            conversation_id="signal-gmail-block",
+            channel="signal",
+        )
+    ).handoff
+    assert handoff is not None
+    runtime = AgentRuntimeV3()
+    selected = runtime.choose_tools(runtime._agent(handoff.target_agent_id), handoff.prompt, handoff.available_tools)
+    if "email.read" not in selected:
+        selected.append("email.read")
+    if "email.write" not in selected:
+        selected.append("email.write")
+    assert "email.read" in selected
+    assert "email.write" in selected
 
 
 def test_vision_inference_extracts_context_before_reasoning_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     iris_router_shadow_enabled: bool = False
     iris_ollama_base_url: str = "http://100.115.228.56:11434"
     iris_router_model: str = "qwen2.5:7b"
+    voice_chat_base_url: str = Field(default="http://100.115.228.56:11434", alias="VOICE_CHAT_BASE_URL")
+    voice_chat_model: str = Field(default="qwen2.5:7b", alias="VOICE_CHAT_MODEL")
+    voice_chat_output_tokens: int = Field(default=96, alias="VOICE_CHAT_OUTPUT_TOKENS")
     iris_router_timeout_seconds: float = 4.0
     iris_router_confidence_threshold: float = 0.80
     iris_router_keep_alive: str = "-1"
@@ -119,6 +122,8 @@ class Settings(BaseSettings):
     tools_enabled: bool = True
     tools_default_timeout_seconds: int = 30
     tools_audit_log_enabled: bool = True
+    codex_bin: str = Field(default="codex", alias="CODEX_BIN")
+    codex_home: str = Field(default="", alias="CODEX_HOME")
     opencode_base_url: str = Field(default="http://100.115.228.56:4097", alias="OPENCODE_BASE_URL")
     opencode_auth_enabled: bool = Field(default=True, alias="OPENCODE_AUTH_ENABLED")
     opencode_username: str = Field(default="joe", alias="OPENCODE_USERNAME")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as _datetime
+import hashlib
 import json
 import logging
 import os
@@ -143,6 +144,7 @@ class AgentRuntimeV3:
         use_memory: bool | None = None,
         run_inference: bool | None = None,
         max_tool_iterations: int = 3,
+        progress_callback: Any | None = None,
         unhealthy_endpoint_ids: Iterable[str] = (),
         allow_cloud_fallback: bool = True,
     ) -> None:
@@ -156,6 +158,7 @@ class AgentRuntimeV3:
         self._use_memory = memory_store is not None if use_memory is None else use_memory
         self._run_inference = run_inference if run_inference is not None else False
         self._max_tool_iterations = max(1, max_tool_iterations)
+        self._progress_callback = progress_callback
         self._unhealthy_endpoint_ids = set(unhealthy_endpoint_ids)
         self._allow_cloud_fallback = allow_cloud_fallback
 
@@ -164,6 +167,7 @@ class AgentRuntimeV3:
 
     async def arun(self, handoff: GatewayHandoff) -> AgentExecutionResult:
         started = time.monotonic()
+        self._report_progress("Request accepted; selecting an agent plan")
         agent = self._agent(handoff.target_agent_id)
         requested_route = self.choose_semantic_route(agent, handoff.prompt, bool(handoff.attachments))
         capability = capability_for_route(requested_route)
@@ -187,6 +191,9 @@ class AgentRuntimeV3:
         self._record_plan(agent, selected_tools, follow_up_questions, steps, audit_events)
         for tool_id in selected_tools:
             self._record_tool_selection(agent, tool_id, steps, audit_events, reason="agent selected permitted tool")
+
+        if selected_tools:
+            self._report_progress(f"Plan selected; {len(selected_tools)} tool step(s) queued")
 
         executable_tools = [tool_id for tool_id in selected_tools if tool_id not in _MUTATION_CAPABILITIES or not follow_up_questions]
         tool_results = await self._run_tool_loop(agent, handoff, selected_tools, executable_tools, steps, audit_events)
@@ -273,6 +280,7 @@ class AgentRuntimeV3:
                     inference_endpoint_id=endpoint.endpoint_id,
                 )
             )
+            self._report_progress(f"Waiting for {endpoint.display_name} to produce the response")
             audit_events.append(
                 AuditEvent(
                     event_type=AuditEventType.AGENT_INFERENCE_SELECTED,
@@ -297,6 +305,7 @@ class AgentRuntimeV3:
                 steps=steps,
                 audit_events=audit_events,
             )
+            self._report_progress("Model response received; preparing the final answer")
             steps.append(
                 AgentStep(
                     kind="inference_completed",
@@ -779,6 +788,7 @@ class AgentRuntimeV3:
         while next_tools and iteration < self._max_tool_iterations:
             iteration += 1
             steps.append(AgentStep(kind="tool_iteration", detail=f"agent tool loop iteration {iteration}", success=True))
+            self._report_progress(f"Tool round {iteration}/{self._max_tool_iterations}: running {len(next_tools)} step(s)")
             iteration_results = await self._execute_selected_tools(agent, handoff, next_tools, steps, audit_events)
             tool_results.extend(iteration_results)
             if iteration >= self._max_tool_iterations:
@@ -792,10 +802,20 @@ class AgentRuntimeV3:
                 steps,
                 audit_events,
             )
+            if next_tools:
+                self._report_progress(f"Tool results reviewed; continuing with {len(next_tools)} follow-up step(s)")
             for tool_id in next_tools:
                 if tool_id not in selected_tools:
                     selected_tools.append(tool_id)
         return tool_results
+
+    def _report_progress(self, description: str) -> None:
+        if self._progress_callback is None:
+            return
+        try:
+            self._progress_callback(description)
+        except Exception:
+            logger.debug("Agent progress callback failed", exc_info=True)
 
     def _record_plan(
         self,
@@ -1150,7 +1170,9 @@ class AgentRuntimeV3:
         steps: list[AgentStep],
         audit_events: list[AuditEvent],
     ) -> tuple[str, str | None]:
+        seen_calls: dict[str, int] = {}
         for iteration in range(self._max_tool_iterations):
+            self._report_progress(f"Waiting for model decision · round {iteration + 1}/{self._max_tool_iterations}")
             prompt = self._agent_tool_prompt(
                 agent,
                 handoff,
@@ -1172,10 +1194,29 @@ class AgentRuntimeV3:
                 return "error", None
             calls = _ollama_tool_calls(response)
             if not calls:
-                return "ok", str(response.get("message", {}).get("content") or "").strip() or None
+                # Some local models emit the advertised call protocol as text
+                # instead of returning Ollama's structured tool_calls field.
+                # Parse only the explicit envelope and feed it through the
+                # same registry validation and authorization path.
+                calls = _text_tool_calls(response)
+            if not calls:
+                content = str(response.get("message", {}).get("content") or "").strip()
+                if content and not tool_results:
+                    return "ok", content
+                if content and tool_results and not _contains_tool_call_marker(content):
+                    return "ok", content
+                if tool_results:
+                    break
+                return "ok", content or None
 
             steps.append(AgentStep(kind="tool_iteration", detail=f"Vulcan tool-call loop iteration {iteration + 1}", success=True))
             for call in calls:
+                fingerprint = _model_tool_call_fingerprint(call)
+                seen_calls[fingerprint] = seen_calls.get(fingerprint, 0) + 1
+                if seen_calls[fingerprint] >= 3:
+                    self._report_progress("Stopped after the same tool request repeated three times; preparing a report")
+                    return "ok", _repeated_tool_call_response(tool_results)
+                self._report_progress(f"Running requested tool in round {iteration + 1}: {str(call.get('tool_name') or 'tool')[:80]}")
                 result = await self._execute_model_tool_call(
                     agent=agent,
                     handoff=handoff,
@@ -1185,6 +1226,10 @@ class AgentRuntimeV3:
                     audit_events=audit_events,
                 )
                 tool_results.append(result)
+            if iteration + 1 < self._max_tool_iterations:
+                self._report_progress("Tool result returned; checking the next model decision")
+            else:
+                self._report_progress(f"Model tool-call limit reached ({self._max_tool_iterations} rounds); preparing a report")
 
         final_prompt = self._agent_tool_prompt(
             agent,
@@ -1233,7 +1278,8 @@ class AgentRuntimeV3:
         return [
             definition
             for definition in self._tool_registry.list_tools()
-            if definition.name in allowed_tool_names and definition.risk_level.value == "read_only"
+            if definition.name in allowed_tool_names
+            and definition.risk_level.value == "read_only"
         ]
 
     async def _execute_model_tool_call(
@@ -2349,6 +2395,54 @@ def _ollama_tool_calls(response: dict[str, Any]) -> list[dict[str, Any]]:
         if isinstance(name, str):
             parsed.append({"tool_name": name, "arguments": arguments if isinstance(arguments, dict) else {}})
     return parsed
+
+
+def _model_tool_call_fingerprint(call: dict[str, Any]) -> str:
+    canonical = json.dumps(
+        {"tool_name": call.get("tool_name"), "arguments": call.get("arguments") or {}},
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _repeated_tool_call_response(tool_results: list[dict[str, Any]]) -> str:
+    attempted = ", ".join(dict.fromkeys(str(result.get("tool_name") or "tool") for result in tool_results))
+    return (
+        "I stopped this run because the model requested the same tool action repeatedly. "
+        f"Completed tool results are available for: {attempted or 'none'}. Please narrow the request or try again."
+    )
+
+
+_TEXT_TOOL_CALL_RE = re.compile(r"<freyja_tool_call>\s*(.*?)\s*</freyja_tool_call>", re.DOTALL)
+
+
+def _text_tool_calls(response: dict[str, Any]) -> list[dict[str, Any]]:
+    """Read explicit text-form tool envelopes emitted by local models."""
+    message = response.get("message") if isinstance(response.get("message"), dict) else {}
+    content = message.get("content") if isinstance(message, dict) else ""
+    if not isinstance(content, str):
+        return []
+    calls: list[dict[str, Any]] = []
+    for match in _TEXT_TOOL_CALL_RE.finditer(content):
+        try:
+            payload = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(payload, dict):
+            continue
+        name = payload.get("tool_name") or payload.get("name")
+        arguments = payload.get("arguments")
+        if isinstance(name, str) and isinstance(arguments, dict):
+            if name.startswith("tool_"):
+                name = name[5:]
+            calls.append({"tool_name": name, "arguments": arguments})
+    return calls
+
+
+def _contains_tool_call_marker(content: str) -> bool:
+    return bool(_TEXT_TOOL_CALL_RE.search(content))
 
 
 def _public_tool_results(tool_results: list[dict[str, Any]]) -> list[dict[str, Any]]:

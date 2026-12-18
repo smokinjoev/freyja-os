@@ -1,0 +1,16 @@
+[Unit]
+Description=Smith interactive coding web terminal
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/joe/hermes-family
+Environment=PATH=/home/joe/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/bin/sh -lc '/usr/bin/tmux has-session -t smith-code 2>/dev/null || /usr/bin/tmux new-session -d -s smith-code /home/joe/.local/bin/smith-code --cli'
+ExecStart=/home/joe/.local/bin/ttyd --writable --check-origin --interface 100.119.235.114 --port 7682 --base-path /smith-code --terminal-type xterm-256color --client-option "titleFixed=Smith Coding" /usr/bin/tmux new-session -A -s smith-code /home/joe/.local/bin/smith-code --cli
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

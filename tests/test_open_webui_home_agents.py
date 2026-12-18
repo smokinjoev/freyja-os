@@ -39,7 +39,7 @@ def test_benedict_and_child_agents_are_constrained() -> None:
         assert not child["tools"]["confirm"]
 
 
-def test_agent_smith_is_pure_coding_agent() -> None:
+def test_agent_smith_uses_monitored_coding_jobs() -> None:
     agents = {
         agent["id"]: agent
         for agent in yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["agents"]
@@ -47,16 +47,16 @@ def test_agent_smith_is_pure_coding_agent() -> None:
 
     smith = agents["smith"]
     assert smith["display_name"] == "Agent Smith"
-    assert smith["purpose"] == "Joe's pure coding runtime wrapper."
+    assert smith["purpose"] == "Joe's coding assistant."
     assert smith["model_profile"] == "coding"
-    assert "pure coding runtime wrapper" in smith["system_prompt"]
-    assert "opencode.status" in smith["system_prompt"]
-    assert "opencode.shell" in smith["system_prompt"]
+    assert "cloyd_smith.submit" in smith["system_prompt"]
+    assert "cloyd_smith.status" in smith["system_prompt"]
+    assert "cloyd_smith.follow_up" in smith["system_prompt"]
+    assert smith["tools"]["allow"] == ["cloyd_smith.status"]
     assert set(smith["tools"]["coding"]) == {
-        "opencode.start",
-        "opencode.send",
-        "opencode.shell",
-        "opencode.stop",
+        "cloyd_smith.submit", "cloyd_smith.stop", "cloyd_smith.retry",
+        "cloyd_smith.mark_done", "cloyd_smith.mark_blocked",
+        "cloyd_smith.follow_up", "cloyd_smith.replace",
     }
     assert smith["tools"]["confirm"] == []
     assert {

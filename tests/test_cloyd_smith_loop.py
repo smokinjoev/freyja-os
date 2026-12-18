@@ -5,6 +5,7 @@ import importlib.util
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 import freyja.main as freyja_main
@@ -580,15 +581,15 @@ def test_job_status_summary_gives_follow_up_limit_action(tmp_path) -> None:
         CloydSmithJobCreate(
             objective="Review work.",
             current_prompt="Report.",
-            metadata={"follow_up": {"attempts": 1}},
+            metadata={"follow_up": {"attempts": 3}},
         )
     )
     job = store.update(job.job_id, CloydSmithJobUpdate(status=CloydSmithJobStatus.NEEDS_REVIEW))
 
     summary = job_status_summary(job)
 
-    assert summary["follow_up_attempts"] == 1
-    assert "bounded follow-up already used" in summary["next_action"]
+    assert summary["follow_up_attempts"] == 3
+    assert "bounded follow-up limit reached" in summary["next_action"]
 
 
 def test_daemon_run_once_writes_heartbeat_transitions(tmp_path, monkeypatch) -> None:
@@ -1185,7 +1186,7 @@ def test_daemon_repeated_repair_failure_without_progress_stays_attention(tmp_pat
     assert store.get_heartbeat(job.job_id).phase == "repeated_failure_without_progress"
 
 
-def test_daemon_allows_second_repair_after_progress_then_caps(tmp_path) -> None:
+def test_daemon_allows_five_repairs_after_progress_then_caps(tmp_path) -> None:
     module = _daemon_module()
     store = CloydSmithJobStore(tmp_path / "jobs.db")
     job = store.create(CloydSmithJobCreate(objective="Repair task.", current_prompt="Do it.", check_commands=["false"]))
@@ -1210,21 +1211,28 @@ def test_daemon_allows_second_repair_after_progress_then_caps(tmp_path) -> None:
     assert loaded.metadata["repair"]["attempts"] == 2
     assert loaded.metadata["repair"]["last_working_tree_sha256"] == "tree2"
 
-    store.update(
-        job.job_id,
-        CloydSmithJobUpdate(
-            status=CloydSmithJobStatus.NEEDS_ATTENTION,
-            phase="checks_failed",
-            revision_evidence={"working_tree_sha256": "tree3", "check_results": check_results},
-            metadata=loaded.metadata,
-            error="'false' failed with exit 1",
-        ),
-    )
+    # Progress permits all five configured repairs, but never a sixth.
+    assert module.DEFAULT_MAX_REPAIR_ATTEMPTS == 5
+    for attempt in range(3, 7):
+        store.update(
+            job.job_id,
+            CloydSmithJobUpdate(
+                status=CloydSmithJobStatus.NEEDS_ATTENTION,
+                phase="checks_failed",
+                revision_evidence={"working_tree_sha256": f"tree{attempt}", "check_results": check_results},
+                error="'false' failed with exit 1",
+            ),
+        )
+        if attempt <= 5:
+            assert asyncio.run(module._run_once(store)) == [
+                {"job_id": job.job_id, "status": "queued", "action": "repair_queued", "attempt": attempt}
+            ]
+            assert store.get(job.job_id).metadata["repair"]["attempts"] == attempt
 
     capped = asyncio.run(module._run_once(store))
 
     assert capped == [{"job_id": job.job_id, "status": "needs_attention", "action": "repair_limit_reached"}]
-    assert store.get(job.job_id).metadata["repair"]["attempts"] == 2
+    assert store.get(job.job_id).metadata["repair"]["attempts"] == 5
     assert store.get(job.job_id).next_action == "repair limit reached; request operator attention"
 
 
@@ -1270,7 +1278,7 @@ def test_daemon_refreshes_verified_evidence_after_working_tree_change_when_check
         }
 
     monkeypatch.setattr(module, "capture_revision_evidence", fake_capture_revision_evidence)
-    monkeypatch.setattr(module, "_run_check_commands", lambda commands: [{"command": "true", "exit_code": 0, "timed_out": False, "stdout": "", "stderr": ""}])
+    monkeypatch.setattr(module, "_run_check_commands", lambda commands, *, smith_alias: [{"command": "true", "exit_code": 0, "timed_out": False, "stdout": "", "stderr": ""}])
 
     result = asyncio.run(module._run_once(store))
 
@@ -1308,7 +1316,7 @@ def test_daemon_demotes_verified_after_working_tree_change_when_checks_fail(tmp_
         }
 
     monkeypatch.setattr(module, "capture_revision_evidence", fake_capture_revision_evidence)
-    monkeypatch.setattr(module, "_run_check_commands", lambda commands: [{"command": "false", "exit_code": 1, "timed_out": False, "stdout": "", "stderr": "failed"}])
+    monkeypatch.setattr(module, "_run_check_commands", lambda commands, *, smith_alias: [{"command": "false", "exit_code": 1, "timed_out": False, "stdout": "", "stderr": "failed"}])
 
     result = asyncio.run(module._run_once(store))
 
@@ -1438,7 +1446,7 @@ def test_daemon_reconciles_stopping_job_by_stopping_runtime(tmp_path, monkeypatc
     result = asyncio.run(module._run_once(store))
 
     assert result == [{"job_id": job.job_id, "status": "stopped", "smith_stop": {"ok": True, "session": "ses_stop", "aborted": True}}]
-    assert stop_calls == [{"alias": "freyja-code"}]
+    assert stop_calls == [{"alias": "ses_stop"}]
     loaded = store.get(job.job_id)
     assert loaded.status == CloydSmithJobStatus.STOPPED
     assert loaded.stop_intent == "immediate"
@@ -1742,6 +1750,9 @@ def test_builtin_registry_includes_cloyd_smith_loop_tools() -> None:
         assert definition.risk_level == risk
         assert definition.host_service == "cloyd-smith-loop"
 
+    follow_up = registry.get_tool("cloyd_smith_follow_up")
+    assert follow_up.input_schema["properties"]["check_commands"] == {"type": "array", "items": {"type": "string"}}
+
 
 def test_cloyd_smith_submit_returns_receipt(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr("freyja.cloyd_smith_loop.settings.cloyd_smith_loop_database_path", str(tmp_path / "jobs.db"))
@@ -1813,14 +1824,16 @@ def test_cloyd_smith_status_without_job_id_returns_loop_context(tmp_path, monkey
     assert status["jobs"] == status["loop"]["runs"]
 
 
-def test_cloyd_smith_follow_up_queues_same_job_once(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("attempts", [0, 1, 2])
+@pytest.mark.parametrize("status", [CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.NEEDS_ATTENTION])
+def test_cloyd_smith_follow_up_queues_first_three_attempts(tmp_path, monkeypatch, attempts, status) -> None:
     monkeypatch.setattr("freyja.cloyd_smith_loop.settings.cloyd_smith_loop_database_path", str(tmp_path / "jobs.db"))
     store = CloydSmithJobStore(tmp_path / "jobs.db")
-    job = store.create(CloydSmithJobCreate(objective="Review work.", current_prompt="Report."))
+    job = store.create(CloydSmithJobCreate(objective="Review work.", current_prompt="Report.", metadata={"follow_up": {"attempts": attempts}}))
     store.update(
         job.job_id,
         CloydSmithJobUpdate(
-            status=CloydSmithJobStatus.NEEDS_REVIEW,
+            status=status,
             session_id="ses_existing",
             submission_id="msg_old",
         ),
@@ -1830,31 +1843,32 @@ def test_cloyd_smith_follow_up_queues_same_job_once(tmp_path, monkeypatch) -> No
         _cloyd_smith_follow_up(
             ToolExecutionRequest(
                 tool_name="cloyd_smith_follow_up",
-                arguments={"job_id": job.job_id, "prompt": "Run one bounded verification pass."},
+                arguments={"job_id": job.job_id, "prompt": "Run one bounded verification pass.", "check_commands": [" true ", ""]},
                 actor="test",
             )
         )
     )
 
+    assert store.get(job.job_id).check_commands == ["true"]
     assert result["ok"] is True
     assert result["job"]["status"] == "queued"
     assert result["job"]["current_prompt"] == "Run one bounded verification pass."
     assert store.get(job.job_id).session_id == "ses_existing"
     assert store.get(job.job_id).submission_id == ""
-    assert result["job"]["summary"]["follow_up_attempts"] == 1
+    assert result["job"]["summary"]["follow_up_attempts"] == attempts + 1
     assert result["loop"]["queue"]["queued"] == 1
     assert store.get_heartbeat(job.job_id).phase == "operator_follow_up_queued"
     assert store.events(job.job_id)[0]["event_type"] == "operator_follow_up"
 
 
-def test_cloyd_smith_follow_up_rejects_second_attempt(tmp_path, monkeypatch) -> None:
+def test_cloyd_smith_follow_up_rejects_fourth_attempt(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr("freyja.cloyd_smith_loop.settings.cloyd_smith_loop_database_path", str(tmp_path / "jobs.db"))
     store = CloydSmithJobStore(tmp_path / "jobs.db")
     job = store.create(
         CloydSmithJobCreate(
             objective="Review work.",
             current_prompt="Report.",
-            metadata={"follow_up": {"attempts": 1}},
+            metadata={"follow_up": {"attempts": 3}},
         )
     )
     store.update(job.job_id, CloydSmithJobUpdate(status=CloydSmithJobStatus.NEEDS_REVIEW))
@@ -1870,7 +1884,7 @@ def test_cloyd_smith_follow_up_rejects_second_attempt(tmp_path, monkeypatch) -> 
     )
 
     assert result["ok"] is False
-    assert "already has a bounded follow-up" in result["error"]
+    assert "reached the limit of 3 bounded follow-ups" in result["error"]
     assert store.get(job.job_id).status == CloydSmithJobStatus.NEEDS_REVIEW
     assert store.events(job.job_id)[0]["event_type"] == "operator_follow_up_limit_reached"
 
@@ -2224,6 +2238,7 @@ def test_agent_runs_page_and_api_show_canonical_ledger(tmp_path, monkeypatch) ->
     assert "Perform one read-only inventory" in page.text
     assert "do not call bare python" in page.text
     assert "Follow Up" in page.text
+    assert "(action === 'follow-up' && !run.archived && ['needs_review', 'needs_attention', 'blocked', 'stale'].includes(status) && (run.follow_up_attempts || 0) < 3)" in page.text
     assert "Supervisor" in page.text
     assert "Cloyd-Smith supervisor" in page.text
     assert "supervisor_ok" in page.text
@@ -2233,7 +2248,7 @@ def test_agent_runs_page_and_api_show_canonical_ledger(tmp_path, monkeypatch) ->
     assert "pasted snapshot is authoritative" in page.text
     assert "treat that tool as stale/wrong" in page.text
     assert "next queue-clearing action" in page.text
-    assert "send exactly one bounded follow-up Smith/OpenCode task" in page.text
+    assert "send up to three bounded follow-up Smith/OpenCode tasks" in page.text
     assert "/agent-runs/api/status" in page.text
     assert status.status_code == 200
     body = status.json()
@@ -3008,12 +3023,14 @@ def test_agent_runs_api_can_mark_running_job_blocked_with_reason(tmp_path, monke
     assert store.events(job.job_id)[0]["payload"]["reason"] == body["job"]["error"]
 
 
-def test_agent_runs_api_can_queue_bounded_follow_up(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("attempts", [0, 1, 2])
+@pytest.mark.parametrize("status", [CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.NEEDS_ATTENTION])
+def test_agent_runs_api_can_queue_bounded_follow_up(tmp_path, monkeypatch, attempts, status) -> None:
     database = tmp_path / "jobs.db"
     monkeypatch.setattr(freyja_main.settings, "cloyd_smith_loop_database_path", str(database))
     store = CloydSmithJobStore(database)
-    job = store.create(CloydSmithJobCreate(objective="Review work.", current_prompt="Report."))
-    store.update(job.job_id, CloydSmithJobUpdate(status=CloydSmithJobStatus.NEEDS_REVIEW, next_action="cloyd_review_evidence"))
+    job = store.create(CloydSmithJobCreate(objective="Review work.", current_prompt="Report.", metadata={"follow_up": {"attempts": attempts}}))
+    store.update(job.job_id, CloydSmithJobUpdate(status=status, next_action="cloyd_review_evidence"))
 
     response = TestClient(freyja_main.app).post(
         f"/agent-runs/api/jobs/{job.job_id}/follow-up",
@@ -3025,7 +3042,7 @@ def test_agent_runs_api_can_queue_bounded_follow_up(tmp_path, monkeypatch) -> No
     assert body["ok"] is True
     assert body["job"]["status"] == "queued"
     assert body["job"]["current_prompt"] == "Inspect the timeout and report one concrete blocker or verified diff."
-    assert body["job"]["metadata"]["follow_up"]["attempts"] == 1
+    assert body["job"]["metadata"]["follow_up"]["attempts"] == attempts + 1
     assert store.get(job.job_id).next_action == "send_to_smith"
     assert store.get_heartbeat(job.job_id).phase == "operator_follow_up_queued"
     assert store.events(job.job_id)[0]["event_type"] == "operator_follow_up"
@@ -3220,7 +3237,7 @@ def test_agent_runs_api_rejects_suggested_replacement_after_repeated_busy_timeou
     assert "does not have a suggested replacement action" in response.json()["detail"]
 
 
-def test_agent_runs_api_rejects_second_bounded_follow_up(tmp_path, monkeypatch) -> None:
+def test_agent_runs_api_rejects_fourth_bounded_follow_up(tmp_path, monkeypatch) -> None:
     database = tmp_path / "jobs.db"
     monkeypatch.setattr(freyja_main.settings, "cloyd_smith_loop_database_path", str(database))
     store = CloydSmithJobStore(database)
@@ -3228,7 +3245,7 @@ def test_agent_runs_api_rejects_second_bounded_follow_up(tmp_path, monkeypatch) 
         CloydSmithJobCreate(
             objective="Review work.",
             current_prompt="Report.",
-            metadata={"follow_up": {"attempts": 1}},
+            metadata={"follow_up": {"attempts": 3}},
         )
     )
     store.update(job.job_id, CloydSmithJobUpdate(status=CloydSmithJobStatus.NEEDS_REVIEW, next_action="cloyd_review_evidence"))
@@ -3333,7 +3350,12 @@ def test_agent_runs_api_ignores_retry_attempts_for_done_jobs(tmp_path, monkeypat
     assert "Retry attempts accumulating" not in titles
 
 
-def test_agent_runs_api_explains_follow_up_attempts(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("attempts", [0, 1, 2, 3, 4])
+@pytest.mark.parametrize("status", [
+    CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.NEEDS_ATTENTION,
+    CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE, CloydSmithJobStatus.DONE,
+])
+def test_agent_runs_api_explains_follow_up_attempts(tmp_path, monkeypatch, attempts, status) -> None:
     database = tmp_path / "jobs.db"
     monkeypatch.setattr(freyja_main.settings, "cloyd_smith_loop_database_path", str(database))
     store = CloydSmithJobStore(database)
@@ -3341,16 +3363,22 @@ def test_agent_runs_api_explains_follow_up_attempts(tmp_path, monkeypatch) -> No
         CloydSmithJobCreate(
             objective="Followed-up work.",
             current_prompt="Report.",
-            metadata={"follow_up": {"attempts": 1}},
+            metadata={"follow_up": {"attempts": attempts}},
         )
     )
-    store.update(job.job_id, CloydSmithJobUpdate(status=CloydSmithJobStatus.NEEDS_REVIEW, next_action="cloyd_review_evidence"))
+    store.update(job.job_id, CloydSmithJobUpdate(status=status, next_action="cloyd_review_evidence"))
 
     body = TestClient(freyja_main.app).get("/agent-runs/api/status").json()
-    titles = [item["title"] for item in body["diagnostics"]]
+    limit_diagnostics = [item for item in body["diagnostics"] if item["title"] == "Follow-up limit reached"]
 
-    assert body["runs"][0]["follow_up_attempts"] == 1
-    assert "Follow-up already used" in titles
+    assert body["runs"][0]["follow_up_attempts"] == attempts
+    eligible = status in {
+        CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.NEEDS_ATTENTION,
+        CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE,
+    }
+    assert bool(limit_diagnostics) is (attempts >= 3 and eligible)
+    if limit_diagnostics:
+        assert "limit of three bounded follow-ups" in limit_diagnostics[0]["detail"]
 
 
 def test_agent_runs_requeue_incomplete_jobs(tmp_path, monkeypatch) -> None:

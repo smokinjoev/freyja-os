@@ -24,6 +24,9 @@ from freyja.tools.opencode_runtime import _opencode_status, opencode_health
 from freyja.tools.registry import ToolRegistry
 
 
+MAX_OPERATOR_FOLLOW_UPS = 3
+
+
 def _job_summary(job, *, store: CloydSmithJobStore, events: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     heartbeat = store.get_heartbeat(job.job_id)
     return {
@@ -199,6 +202,7 @@ async def _cloyd_smith_follow_up(request: ToolExecutionRequest) -> dict[str, Any
     args = request.arguments or {}
     job_id = str(args.get("job_id") or "").strip()
     prompt = str(args.get("prompt") or args.get("current_prompt") or "").strip()
+    check_commands = args.get("check_commands")
     if not job_id:
         return {"ok": False, "error": "job_id is required"}
     if not prompt:
@@ -208,14 +212,14 @@ async def _cloyd_smith_follow_up(request: ToolExecutionRequest) -> dict[str, Any
         job = store.get(job_id)
         if job_is_archived(job):
             return {"ok": False, "error": f"Job {job_id} is archived; restore it from Agent Runs before follow-up."}
-        if job.status not in {CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
-            return {"ok": False, "error": f"Job {job_id} is {job.status.value}; only needs_review, blocked, or stale jobs can receive a bounded follow-up."}
+        if job.status not in {CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.NEEDS_ATTENTION, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
+            return {"ok": False, "error": f"Job {job_id} is {job.status.value}; only needs_review, needs_attention, blocked, or stale jobs can receive a bounded follow-up."}
         metadata = dict(job.metadata or {})
         follow_up = dict(metadata.get("follow_up") or {})
         attempts = int(follow_up.get("attempts") or 0)
-        if attempts >= 1:
-            store.add_event(job_id, "operator_follow_up_limit_reached", {"actor": request.actor, "attempts": attempts})
-            return {"ok": False, "error": f"Job {job_id} already has a bounded follow-up; mark blocked or create a new job instead of looping."}
+        if attempts >= MAX_OPERATOR_FOLLOW_UPS:
+            store.add_event(job_id, "operator_follow_up_limit_reached", {"actor": request.actor, "attempts": attempts, "limit": MAX_OPERATOR_FOLLOW_UPS})
+            return {"ok": False, "error": f"Job {job_id} reached the limit of {MAX_OPERATOR_FOLLOW_UPS} bounded follow-ups; review the evidence and mark blocked or create a narrower replacement."}
         attempts += 1
         follow_up.update(
             {
@@ -232,6 +236,7 @@ async def _cloyd_smith_follow_up(request: ToolExecutionRequest) -> dict[str, Any
                 status=CloydSmithJobStatus.QUEUED,
                 phase="operator_follow_up_queued",
                 current_prompt=prompt,
+                check_commands=[str(item).strip() for item in check_commands if str(item).strip()] if isinstance(check_commands, list) else None,
                 submission_id="",
                 next_action="send_to_smith",
                 last_evidence={"operator_action": "follow_up", "attempt": attempts},
@@ -247,7 +252,7 @@ async def _cloyd_smith_follow_up(request: ToolExecutionRequest) -> dict[str, Any
                 state="queued",
                 phase="operator_follow_up_queued",
                 last_action="operator_follow_up",
-                last_message=f"Queued bounded follow-up attempt {attempts}.",
+                last_message=f"Queued bounded follow-up attempt {attempts}/{MAX_OPERATOR_FOLLOW_UPS}.",
                 working_directory="",
                 started_at=datetime.now(UTC),
                 stop_reason=None,
@@ -546,6 +551,7 @@ def register_cloyd_smith_loop_tools(registry: ToolRegistry) -> None:
                     "properties": {
                         "objective": {"type": "string"},
                         "prompt": {"type": "string"},
+                        "check_commands": {"type": "array", "items": {"type": "string"}},
                         "smith_alias": {"type": "string"},
                         "scope": {"type": "string"},
                         "acceptance_criteria": {"type": "array"},
@@ -664,13 +670,14 @@ def register_cloyd_smith_loop_tools(registry: ToolRegistry) -> None:
         (
             ToolDefinition(
                 name="cloyd_smith_follow_up",
-                description="Queue exactly one bounded follow-up prompt for a needs-review, blocked, or stale Cloyd-Smith job.",
+                description=f"Queue one of up to {MAX_OPERATOR_FOLLOW_UPS} bounded follow-up prompts for a needs-review, needs-attention, blocked, or stale Cloyd-Smith job.",
                 input_schema={
                     "type": "object",
                     "required": ["job_id", "prompt"],
                     "properties": {
                         "job_id": {"type": "string"},
                         "prompt": {"type": "string"},
+                        "check_commands": {"type": "array", "items": {"type": "string"}},
                     },
                 },
                 output_schema={"type": "object", "properties": {}},

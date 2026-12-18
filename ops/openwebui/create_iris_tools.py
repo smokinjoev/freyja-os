@@ -582,16 +582,22 @@ class Tools:
         self,
         objective: str,
         prompt: str = "",
-        smith_alias: str = "freyja-code",
+        smith_alias: str = "",
         acceptance_criteria: str = "",
+        check_commands: str = "",
     ) -> str:
-        """Create a durable Cloyd-Smith job and return a visible Agent Runs receipt."""
+        """Create a durable Agent Runs job. Include one verification command per line when checks can be run independently."""
         criteria = [line.strip() for line in acceptance_criteria.splitlines() if line.strip()]
+        checks = [line.strip() for line in check_commands.splitlines() if line.strip()]
+        if not smith_alias:
+            target = f"{objective}\\n{prompt}".lower()
+            smith_alias = "atlas-dashboard" if any(term in target for term in ("family website", "family dashboard", "dashboard", "website", "webpage", "atlas")) else "freyja-code"
         body = {
             "objective": objective,
             "prompt": prompt or objective,
-            "smith_alias": smith_alias or "freyja-code",
+            "smith_alias": smith_alias,
             "acceptance_criteria": criteria,
+            "check_commands": checks,
         }
         return self._request("POST", "/agent-runs/api/jobs", body)
 
@@ -633,9 +639,13 @@ class Tools:
         """Mark an active or needs-review job blocked with a concrete reason."""
         return self._request("POST", f"/agent-runs/api/jobs/{job_id}/block")
 
-    def cloyd_smith_follow_up(self, job_id: str, prompt: str) -> str:
+    def cloyd_smith_follow_up(self, job_id: str, prompt: str, check_commands: str = "") -> str:
         """Queue exactly one bounded follow-up prompt for a review, blocked, or stale job."""
-        return self._request("POST", f"/agent-runs/api/jobs/{job_id}/follow-up", {"prompt": prompt})
+        payload = {"prompt": prompt}
+        checks = [line.strip() for line in check_commands.splitlines() if line.strip()]
+        if checks:
+            payload["check_commands"] = checks
+        return self._request("POST", f"/agent-runs/api/jobs/{job_id}/follow-up", payload)
 
     def cloyd_smith_replace(
         self,
@@ -657,7 +667,10 @@ class Tools:
 
 
 async def upsert_tool(tool_id: str, name: str, description: str, content: str) -> None:
-    module, frontmatter = await load_tool_module_by_id(tool_id, content=content)
+    loaded = await load_tool_module_by_id(tool_id, content=content)
+    # OpenWebUI 0.13 returns (Tools instance, frontmatter, module), while
+    # earlier releases returned (Tools instance, frontmatter).
+    module, frontmatter = loaded[0], loaded[1]
     specs = get_tool_specs(module)
     form = ToolForm(
         id=tool_id,
@@ -764,4 +777,5 @@ async def main() -> None:
     print(json.dumps(rows, indent=2))
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

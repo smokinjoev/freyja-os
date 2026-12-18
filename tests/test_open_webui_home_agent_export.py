@@ -74,11 +74,15 @@ def test_agent_smith_export_is_pure_coding_agent() -> None:
     assert smith["freyja"]["agent_id"] == "smith"
     assert smith["freyja"]["model_profile"] == "coding"
     assert smith["freyja"]["tools"]["coding"] == [
-        "opencode.start",
-        "opencode.send",
-        "opencode.shell",
-        "opencode.stop",
+        "cloyd_smith.submit",
+        "cloyd_smith.stop",
+        "cloyd_smith.retry",
+        "cloyd_smith.mark_done",
+        "cloyd_smith.mark_blocked",
+        "cloyd_smith.follow_up",
+        "cloyd_smith.replace",
     ]
+    assert smith["freyja"]["tools"]["allow"] == ["cloyd_smith.status"]
     assert smith["freyja"]["tools"]["confirm"] == []
     assert "home.device_action" in smith["freyja"]["tools"]["deny"]
 
@@ -194,10 +198,11 @@ def test_agent_export_validation_rejects_smith_policy_drift() -> None:
 
     assert "Agent Smith must export as agent/freyja-coder" in errors
     assert "Agent Smith must use the coding model profile" in errors
-    assert "Agent Smith must have the OpenCode coding runtime tools" in errors
+    assert "Agent Smith must use the durable monitored coding job controls" in errors
     assert "Agent Smith must deny calendar.create" in errors
     assert "Agent Smith must not have household confirm tools" in errors
-    assert "Agent Smith must retain OpenWebUI OpenCode and Cloyd-Smith tools" in errors
+    assert "Agent Smith must retain the OpenWebUI Cloyd-Smith loop tool" in errors
+    assert "Agent Smith must not have a direct OpenCode path that bypasses the monitor" in errors
 
 
 def test_agent_export_validation_rejects_cloyd_openwebui_tool_drift() -> None:
@@ -228,3 +233,15 @@ def test_open_webui_home_agent_export_cli_writes_json(tmp_path: Path, capsys) ->
     assert isinstance(written["generated_at_unix"], int)
     assert written["git_head"]
     assert written["records"][0]["base_model_id"] == "qwen3.8:27b"
+
+
+def test_smith_requires_loop_tool_even_when_unrelated_tools_are_present() -> None:
+    module = _module()
+    export = module.build_export()
+    smith = next(record for record in export["records"] if record["freyja"]["agent_id"] == "smith")
+    smith["meta"]["toolIds"] = ["freyja_home_memory", "opencode_runtime"]
+
+    errors = module.validate_export(export)
+
+    assert "Agent Smith must retain the OpenWebUI Cloyd-Smith loop tool" in errors
+    assert "Agent Smith must not have a direct OpenCode path that bypasses the monitor" in errors

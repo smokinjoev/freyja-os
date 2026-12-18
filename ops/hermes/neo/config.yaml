@@ -1,0 +1,131 @@
+model:
+  default: qwen3.8:27b
+  provider: custom
+  base_url: http://100.94.80.21:11434/v1
+  api_key: ollama
+  context_length: 65536
+  ollama_num_ctx: 65536
+agent:
+  max_turns: 24
+  reasoning_effort: low
+  image_input_mode: native
+terminal:
+  backend: docker
+  cwd: .
+  timeout: 180
+  docker_image: neo-hermes-tools:20261129
+  docker_mount_cwd_to_workspace: false
+  docker_network: true
+  container_memory: 2048
+  docker_volumes:
+  - /home/joe/librechat/images/neo:/published
+platform_toolsets:
+  api_server:
+  - terminal
+  - file
+  - memory
+  - session_search
+  - skills
+  - vision
+  - mcp-search
+  - mcp-home
+  - mcp-email
+  - mcp-core
+  cli:
+  - terminal
+  - file
+  - memory
+  - session_search
+  - skills
+  - vision
+  - mcp-search
+  - mcp-home
+  - mcp-email
+  - mcp-core
+compression:
+  enabled: true
+  threshold: 0.65
+  threshold_tokens: 40000
+  progress_notices: true
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+auxiliary:
+  compression:
+    provider: custom
+    base_url: http://100.94.80.21:11434/v1
+    model: qwen3.8:27b
+    api_key: ollama
+    context_length: 65536
+    reasoning_effort: none
+  vision:
+    provider: custom
+    base_url: http://100.115.228.56:11434/v1
+    model: moondream:latest
+    api_key: ollama
+    context_length: 2048
+    timeout: 45
+    reasoning_effort: none
+  approval:
+    provider: custom
+    base_url: http://100.94.80.21:11434/v1
+    model: qwen3.8:27b
+    api_key: ollama
+    context_length: 65536
+    reasoning_effort: none
+  title_generation:
+    enabled: false
+_config_version: 54
+mcp_servers:
+  search:
+    command: /home/joe/.hermes/tools/node-26.12.1-linux-x64/bin/node
+    args:
+    - /home/joe/hermes-neo-pilot/integrations/node_modules/mcp-searxng/dist/cli.js
+    env:
+      SEARXNG_URL: http://172.28.0.5:8080
+    timeout: 45
+    connect_timeout: 30
+  home:
+    url: http://100.119.235.114:8123/api/mcp
+    headers:
+      Authorization: Bearer ${NEO_HOME_ASSISTANT_TOKEN}
+    timeout: 30
+    connect_timeout: 20
+  email:
+    command: /home/joe/hermes-neo-pilot/integrations/himalaya
+    args:
+    - --config
+    - /home/joe/hermes-neo-pilot/integrations/mail.toml
+    - mcp
+    - --allow-write
+    - --allow-send
+    timeout: 60
+    connect_timeout: 30
+  core:
+    url: http://100.115.228.56:8766/mcp/neo
+    headers:
+      Authorization: Bearer ${NEO_CORE_MCP_TOKEN}
+    tools:
+      include:
+      - status.check
+      - calendar.*
+      - opencode.*
+      resources: false
+      prompts: false
+    timeout: 180
+    connect_timeout: 20
+tools:
+  tool_search:
+    enabled: 'on'
+    listing_max_tokens: 1800
+approvals:
+  mode: 'off'
+platform_hints:
+  api_server:
+    replace: You are chatting through LibreChat or OpenWebUI. Both render Markdown,
+      including inline images. Show web photos with ![descriptive caption](actual
+      image URL) and source-page links. Deliver locally generated images using the
+      public URL returned by the neo-local-media skill, as a Markdown image. Never
+      use a sandbox filesystem path or MEDIA tag in these streaming frontends. Keep
+      answers conversational and concise. Use the available tools directly; users
+      do not need to enable frontend switches.

@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-29",
+  "agent": "Existing Hermes Smith profile on Atlas",
+  "workspace": "Stock OpenTerminal, smith-coding user-scoped template",
+  "image": "ghcr.io/open-webui/open-terminal@sha256:53752bb07a52ec6045ffeb105e050b73fbc0afaebf50e544333d2dd1e5aaca26",
+  "entry_points_on_iris_and_atlas": {
+    "smith": "Same persistent agent, general maintenance",
+    "smith-code": "Same agent with the coding workspace skill preloaded",
+    "smith-workspace": "Direct interactive coding-container shell"
+  },
+  "verification": {
+    "iris_remote_launcher_argument_quoting_exercised": true,
+    "python_file_created_and_assertion_executed_from_iris": true,
+    "interactive_workspace_shell": true,
+    "files_survived_worker_restart": true,
+    "joe_openweb_terminal_proxy_http_status": 200,
+    "joe_openweb_terminal_execution_exit_code": 0,
+    "smith_interactive_coding_session": "REDACTED_PRIVATE_SESSION_ID",
+    "interactive_smith_used_workspace_and_verified_437": true,
+    "smith_openweb_chat_session": "REDACTED_PRIVATE_SESSION_ID",
+    "smith_chat_tools": ["skill_view", "terminal"],
+    "smith_chat_terminal_exit_code": 0,
+    "smith_chat_workspace_result": 437,
+    "smith_chat_seconds": 68.0,
+    "manual_approval_configuration_unchanged": true,
+    "worker_privileged": false,
+    "worker_docker_socket_mounted": false,
+    "worker_host_project_mounted": false,
+    "worker_cpu_limit": 2,
+    "worker_memory_gib": 4
+  },
+  "backup": {
+    "workspace": "/home/joe/hermes-family/backups/smith-workspace-20261129T230212Z",
+    "hermes": "/home/joe/hermes-family/backups/hermes-20261129T230240647570Z",
+    "frontends": "/home/joe/hermes-family/backups/frontends-20261129T230240662149Z",
+    "manager_database_integrity": "ok",
+    "test_python_file_read_back_from_archive": true,
+    "old_iris_smith_launcher_preserved": true
+  },
+  "limits": [
+    "Iris launchers connect to Atlas over SSH; they do not run a local Smith or automatically mount Iris projects.",
+    "OpenTerminal GUI layout on the user's iPad was not visually inspected.",
+    "Normal local-model inference latency still applies.",
+    "Workspace backups are live file snapshots, not an atomic snapshot of arbitrary running user applications."
+  ]
+}

@@ -50,6 +50,7 @@ class CloydSmithJobUpdate(BaseModel):
     status: CloydSmithJobStatus | None = None
     iteration: int | None = Field(default=None, ge=0)
     phase: str | None = None
+    check_commands: list[str] | None = None
     current_prompt: str | None = None
     next_action: str | None = None
     session_id: str | None = None
@@ -316,6 +317,7 @@ class CloydSmithJobStore:
                 "status": status,
                 "iteration": update.iteration if update.iteration is not None else current.iteration,
                 "phase": update.phase if update.phase is not None else current.phase,
+                "check_commands": update.check_commands if update.check_commands is not None else current.check_commands,
                 "current_prompt": update.current_prompt if update.current_prompt is not None else current.current_prompt,
                 "next_action": update.next_action if update.next_action is not None else current.next_action,
                 "session_id": update.session_id if update.session_id is not None else current.session_id,
@@ -333,7 +335,7 @@ class CloydSmithJobStore:
             conn.execute(
                 """
                 UPDATE cloyd_smith_jobs
-                SET current_prompt = ?, status = ?, iteration = ?, phase = ?, next_action = ?,
+                SET current_prompt = ?, status = ?, iteration = ?, phase = ?, check_commands_json = json(?), next_action = ?,
                     session_id = ?, submission_id = ?, stop_intent = ?,
                     last_evidence_json = json(?), revision_evidence_json = json(?),
                     metadata_json = json(?), error = ?, updated_at = ?,
@@ -345,6 +347,7 @@ class CloydSmithJobStore:
                     updated.status.value,
                     updated.iteration,
                     updated.phase,
+                    json.dumps(updated.check_commands),
                     updated.next_action,
                     updated.session_id,
                     updated.submission_id,
@@ -860,9 +863,9 @@ def job_status_summary(
     alias_mismatch = bool(expected_alias and expected_alias != job.smith_alias)
     if retry_attempts >= 3:
         next_action = "retry limit reached; inspect error/output and change prompt or runtime before requeueing"
-    if follow_up_attempts >= 1 and job.status in {CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
-        next_action = "bounded follow-up already used; mark done only with evidence or mark blocked with reason"
-    if repair_attempts >= 2 and job.status in {CloydSmithJobStatus.NEEDS_ATTENTION, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
+    if follow_up_attempts >= 3 and job.status in {CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.NEEDS_ATTENTION, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
+        next_action = "bounded follow-up limit reached; mark done only with evidence or mark blocked with reason"
+    if repair_attempts >= 5 and job.status in {CloydSmithJobStatus.NEEDS_ATTENTION, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
         next_action = "repair limit reached; request operator attention"
     if alias_mismatch and job.status not in {CloydSmithJobStatus.DONE, CloydSmithJobStatus.STOPPED}:
         next_action = f"wrong Smith alias for target; reroute or create a new job with smith_alias={expected_alias}"
@@ -1163,13 +1166,13 @@ def agent_runs_diagnostics(runs: list[dict[str, Any]], *, supervisor: dict[str, 
                 "detail": "One or more jobs have been retried at least twice. Stop blind retries; inspect the OpenCode error/output and tighten the next prompt or runtime before trying again.",
             }
         )
-    followed_up = [run for run in runs if int(run.get("follow_up_attempts") or 0) >= 1 and run.get("job_status") in {"needs_review", "blocked", "stale"}]
+    followed_up = [run for run in runs if int(run.get("follow_up_attempts") or 0) >= 3 and run.get("job_status") in {"needs_review", "needs_attention", "blocked", "stale"}]
     if followed_up:
         diagnostics.append(
             {
                 "level": "review",
-                "title": "Follow-up already used",
-                "detail": "One or more jobs already consumed their bounded follow-up. Mark done only with evidence, otherwise mark blocked with a concrete reason.",
+                "title": "Follow-up limit reached",
+                "detail": "One or more jobs have reached the limit of three bounded follow-ups. Mark done only with evidence, otherwise mark blocked with a concrete reason.",
             }
         )
     if any(run["job_status"] == "blocked" and run.get("phase") == "send_failed" for run in runs):

@@ -37,6 +37,25 @@ def test_extractor_finds_explicit_action_and_deadline() -> None:
     assert "submit the permission form" in reminders[0].evidence
 
 
+async def test_digest_leaves_unshown_candidates_pending(tmp_path):
+    store = ReminderStore(tmp_path / "reminders.sqlite3")
+    for index in range(3):
+        candidate = ReminderExtractor().extract(_message(
+            message_id=f"message-{index}", subject=f"Task {index}",
+            text="Please pay the invoice by tomorrow at 9 AM.",
+        ))[0]
+        store.add(candidate)
+
+    class Transport:
+        async def send(self, response):
+            assert len(response.text) <= 500
+
+    notifier = EmailReminderNotifier(store=store, transport=Transport(), recipient="+15551234567", max_items=2, max_message_chars=500)
+    result = await notifier.dispatch_pending()
+    assert result["marked_notified"] == 2
+    assert len(store.list_unnotified()) == 1
+
+
 def test_extractor_ignores_dates_without_an_action() -> None:
     extractor = ReminderExtractor()
 

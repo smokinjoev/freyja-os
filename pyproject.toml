@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi",
+    "google-auth[requests]",
     "httpx",
     "mcp>=2.2.0",
     "openpyxl",
@@ -21,7 +22,11 @@ dependencies = [
     "websockets",
 ]
 
+[project.optional-dependencies]
+hermes = ["aiohttp"]
+
 [project.scripts]
+freyja-gmail-reminders = "connectors.gmail.monitor:main"
 freyja-certify = "certification.cli:main"
 freyja-identity-import = "freyja.cli.identity_import:main"
 freyja-memory-identity-migrate = "freyja.cli.memory_identity_migrate:main"

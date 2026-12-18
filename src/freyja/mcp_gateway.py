@@ -23,17 +23,30 @@ TOOL_CATALOG = (
     GatewayTool("home_assistant.read_state", "home", "Read one Home Assistant entity state."),
     GatewayTool("home_assistant.list_states", "home", "List read-only Home Assistant states."),
     GatewayTool("opencode.start", "coding", "Start the managed OpenCode session.", "write"),
+    GatewayTool("opencode.run", "coding", "Run a new coding task in an isolated OpenCode session.", "write"),
     GatewayTool("opencode.stop", "coding", "Stop the managed OpenCode session.", "write"),
     GatewayTool("opencode.status", "coding", "Read managed OpenCode session status."),
     GatewayTool("opencode.send", "coding", "Send work to the managed OpenCode session.", "write"),
     GatewayTool("opencode.read", "coding", "Read recent managed OpenCode output."),
+    GatewayTool("pi.start", "coding", "Start one asynchronous Pi coding worker on Qwen4.", "write"),
+    GatewayTool("pi.status", "coding", "Read Pi worker state and recent log output."),
+    GatewayTool("pi.feedback", "coding", "Continue a finished Pi worker session with Smith's review and next direction.", "write"),
+    GatewayTool("pi.stop", "coding", "Stop a running Pi coding worker.", "write"),
+    GatewayTool("cloyd_smith.submit", "coding", "Create a monitored coding job for the Cloyd-Smith worker.", "write"),
+    GatewayTool("cloyd_smith.status", "coding", "Read Agent Runs queue and worker progress."),
+    GatewayTool("cloyd_smith.follow_up", "coding", "Give the active coding job corrective direction.", "write"),
+    GatewayTool("cloyd_smith.stop", "coding", "Stop a queued or running coding job.", "write"),
+    GatewayTool("cloyd_smith.replace", "coding", "Replace a blocked job with a narrower coding task.", "write"),
     GatewayTool("memory.search", "memory", "Search the caller's authorized local memory."),
     GatewayTool("memory.write", "memory", "Write an authorized local memory record.", "write"),
     GatewayTool("memory.delete", "memory", "Delete a caller-owned local memory record.", "destructive"),
 )
 
+FAMILY_TOOL_POLICY = ("status.*", "calendar.*", "home_assistant.*", "opencode.*", "memory.*")
+SMITH_TOOL_POLICY = ("status.check", "memory.search", "cloyd_smith.*")
+
 AGENT_POLICIES: dict[str, tuple[str, ...]] = {
-    "freyja": ("*",),
+    "freyja": FAMILY_TOOL_POLICY,
     "freyja-test": (
         "status.*",
         "calendar.resolve_date",
@@ -64,13 +77,11 @@ AGENT_POLICIES: dict[str, tuple[str, ...]] = {
         "memory.delete",
     ),
     "freyja61-coding": ("status.*", "opencode.status", "opencode.read", "memory.search"),
-    "cloyd-gibbler": ("status.*", "opencode.*", "memory.*"),
-    "smith": ("status.*", "opencode.*", "memory.search"),
-    "benedict": ("status.*", "calendar.resolve_date", "memory.*"),
-    # Agent 47 is the technical executor. It may inspect the managed coding
-    # session, but cannot start, stop, or send work without a later approval.
-    "agent-47": ("status.*", "opencode.status", "opencode.read", "memory.*"),
-    "jennacide": ("status.*", "memory.*"),
+    "cloyd-gibbler": FAMILY_TOOL_POLICY,
+    "smith": SMITH_TOOL_POLICY,
+    "benedict": FAMILY_TOOL_POLICY,
+    "agent-47": FAMILY_TOOL_POLICY,
+    "jennacide": FAMILY_TOOL_POLICY,
     "benedict-paralegal": ("status.*",),
     "generic": ("status.*", "memory.search"),
 }

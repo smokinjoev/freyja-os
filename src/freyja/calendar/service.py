@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import os
+
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from freyja.calendar.models import AvailabilityRule, CalendarEvent, CalendarMember, CalendarPreference, RankedTimeOption, TimeWindow
-from freyja.calendar.providers import CalendarProvider, InMemoryCalendarProvider
+from freyja.calendar.providers import CalendarProvider, GoogleCalendarProvider, InMemoryCalendarProvider
 from freyja.identity import IdentityService, default_identity_service
 
 
@@ -18,7 +20,24 @@ class CalendarService:
         identity_service: IdentityService | None = None,
         default_provider_name: str = "memory",
     ) -> None:
-        self._providers = providers or {"memory": InMemoryCalendarProvider()}
+        self._providers = dict(providers) if providers else {"memory": InMemoryCalendarProvider()}
+        # The existing tool factory supplies a memory-only fallback. Explicit
+        # Apple/MacAgent providers always retain precedence over this opt-in.
+        if (
+            set(self._providers) == {"memory"}
+            and default_provider_name in {"memory", "google"}
+            and os.getenv("GOOGLE_CALENDAR_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
+        ):
+            calendar_id = os.getenv("GOOGLE_CALENDAR_FAMILY_ID", "").strip()
+            if not calendar_id:
+                raise ValueError("GOOGLE_CALENDAR_FAMILY_ID is required when Google Calendar is enabled")
+            self._providers["google"] = GoogleCalendarProvider(
+                client_path=os.getenv("GOOGLE_CALENDAR_CLIENT_PATH", "/app/secrets/google-calendar-oauth-client.json"),
+                token_path=os.getenv("GOOGLE_CALENDAR_TOKEN_PATH", "/app/data/google-calendar/google-calendar-oauth-token.json"),
+                service_account_path=os.getenv("GOOGLE_CALENDAR_SERVICE_ACCOUNT_PATH", ""),
+                default_calendar_id=calendar_id,
+            )
+            default_provider_name = "google"
         if default_provider_name not in self._providers and len(self._providers) == 1:
             default_provider_name = next(iter(self._providers))
         if default_provider_name not in self._providers:

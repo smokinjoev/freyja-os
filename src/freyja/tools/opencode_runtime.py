@@ -15,11 +15,13 @@ from freyja.tools.models import ToolDefinition, ToolExecutionRequest, ToolRiskLe
 from freyja.tools.registry import ToolRegistry
 
 
-# The OpenCode worker needs a model whose OpenAI-compatible tool-call loop
-# survives a tool result.  Keep general Qwen on the coordinator lane; route
-# repository work to the dedicated coder runtime.
-MODEL = {"providerID": "vulcan-coder", "modelID": "qwen3-coder-next:q4_K_M"}
+# OpenCode coding workers use the local Vulcan coding model. Smith can review
+# and direct work separately; the worker's model does not determine where files
+# are edited (the OpenCode server still runs on this Mac).
+MODEL = {"providerID": "vulcan-nexus", "modelID": "qwen3-coder-next"}
 DEFAULT_FIRST_RESPONSE_TIMEOUT_SECONDS = "900"
+ATLAS_DASHBOARD_ALIAS = "atlas-dashboard"
+ATLAS_DASHBOARD_DIRECTORY = "/home/joe/cloyd-services"
 PROMPT_GUARDRAILS = (
     "OpenCode safety guardrails: stay in the configured working directory; "
     "do not use nonexistent Linux paths such as /home/joe/freyja-config on this Mac; "
@@ -146,12 +148,41 @@ def _load_aliases() -> dict[str, Any]:
 def _save_aliases(aliases: dict[str, Any]) -> None:
     path = Path(settings.opencode_session_registry_path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(aliases, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    path.chmod(0o600)
+    # Readers run in the Director and OpenCode control processes. Replace the
+    # registry atomically so a concurrent read can never observe half-written
+    # JSON and lose routing information for a live worker session.
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    temporary.write_text(json.dumps(aliases, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.chmod(0o600)
+    temporary.replace(path)
 
 
 def _session_config(alias_or_session: str) -> dict[str, str]:
     if alias_or_session.startswith("ses_"):
+        # Session IDs are durable job identities. Keep a direct registry entry
+        # for every session so another job changing the human alias cannot
+        # redirect status, output, or follow-up calls to its session.
+        aliases = _load_aliases()
+        entry = aliases.get(alias_or_session)
+        if isinstance(entry, dict):
+            config = {
+                "session": alias_or_session,
+                "base_url": str(entry.get("base_url") or settings.opencode_base_url),
+                "username": str(entry.get("username") or settings.opencode_username),
+            }
+            if entry.get("password_file"):
+                config["password_file"] = str(entry["password_file"])
+            return config
+        for entry in aliases.values():
+            if isinstance(entry, dict) and entry.get("session") == alias_or_session:
+                config = {
+                    "session": alias_or_session,
+                    "base_url": str(entry.get("base_url") or settings.opencode_base_url),
+                    "username": str(entry.get("username") or settings.opencode_username),
+                }
+                if entry.get("password_file"):
+                    config["password_file"] = str(entry["password_file"])
+                return config
         return {"session": alias_or_session}
     aliases = _load_aliases()
     entry = aliases.get(alias_or_session)
@@ -184,6 +215,26 @@ def _recent_action(parts: list[dict[str, Any]]) -> dict[str, Any] | None:
     return None
 
 
+def _message_requests_input(messages: Any) -> bool:
+    """Recognize OpenCode tool permission prompts without treating any mention as a wait."""
+    if not isinstance(messages, list):
+        return False
+    for message in messages:
+        parts = message.get("parts", []) if isinstance(message, dict) else []
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            state = part.get("state") or {}
+            status = str(state.get("status") or "").lower()
+            detail = " ".join(str(state.get(key) or "") for key in ("title", "error", "output", "input")).lower()
+            # OpenCode's approval gate is represented as a pending tool part.
+            if status in {"pending", "running"} and any(word in detail for word in ("permission", "approval", "external_directory", "confirm")):
+                return True
+            if part.get("type") in {"permission", "approval"}:
+                return True
+    return False
+
+
 def _summarize_message(session_id: str, result: dict[str, Any]) -> dict[str, Any]:
     parts = result.get("parts", []) if isinstance(result, dict) else []
     text = "\n".join(part.get("text", "") for part in parts if part.get("type") == "text").strip()
@@ -212,7 +263,14 @@ def _valid_directory(directory: str) -> tuple[bool, str]:
     return True, str(path)
 
 
-def _guard_prompt(prompt: str) -> str:
+def _guard_prompt(prompt: str, *, alias: str = "") -> str:
+    if alias == ATLAS_DASHBOARD_ALIAS:
+        guardrails = (
+            "OpenCode safety guardrails: this session runs on Atlas Linux. Stay inside "
+            f"{ATLAS_DASHBOARD_DIRECTORY}; do not switch to an Iris /Users checkout. "
+            "Use bounded commands and do not restart or recreate services unless requested."
+        )
+        return f"{guardrails}\n\n{prompt}"
     if PROMPT_GUARDRAILS in prompt:
         return prompt
     workspace = str(Path(settings.repository_root).expanduser())
@@ -227,7 +285,12 @@ async def _opencode_start(request: ToolExecutionRequest) -> dict[str, Any]:
     args = request.arguments or {}
     alias = str(args.get("alias") or "coder").strip()
     directory = str(args.get("directory") or "").strip()
-    directory_ok, directory_or_error = _valid_directory(directory)
+    if alias == ATLAS_DASHBOARD_ALIAS and directory == ATLAS_DASHBOARD_DIRECTORY:
+        # The Atlas OpenCode server validates this Linux path. Iris cannot
+        # stat it locally because the two workers run on different hosts.
+        directory_ok, directory_or_error = True, directory
+    else:
+        directory_ok, directory_or_error = _valid_directory(directory)
     if not directory_ok:
         return {"ok": False, "error": directory_or_error}
     directory = directory_or_error
@@ -247,6 +310,14 @@ async def _opencode_start(request: ToolExecutionRequest) -> dict[str, Any]:
     aliases = _load_aliases()
     previous = aliases.get(alias)
     previous_config = previous if isinstance(previous, dict) else {}
+    if previous_config.get("session"):
+        old_session = str(previous_config["session"])
+        aliases[old_session] = {
+            "session": old_session,
+            "base_url": str(previous_config.get("base_url") or existing_config.get("base_url") or settings.opencode_base_url),
+            "username": str(previous_config.get("username") or existing_config.get("username") or settings.opencode_username),
+            **({"password_file": str(previous_config["password_file"])} if previous_config.get("password_file") else {}),
+        }
     aliases[alias] = {
         "base_url": existing_config.get("base_url") or str(previous_config.get("base_url") or settings.opencode_base_url),
         "session": result["id"],
@@ -255,6 +326,14 @@ async def _opencode_start(request: ToolExecutionRequest) -> dict[str, Any]:
     password_file = existing_config.get("password_file") or previous_config.get("password_file")
     if password_file:
         aliases[alias]["password_file"] = str(password_file)
+    # Preserve a stable address for this session even after a later job
+    # replaces the alias's current session.
+    aliases[str(result["id"])] = {
+        "session": str(result["id"]),
+        "base_url": aliases[alias]["base_url"],
+        "username": aliases[alias]["username"],
+        **({"password_file": aliases[alias]["password_file"]} if aliases[alias].get("password_file") else {}),
+    }
     _save_aliases(aliases)
     return {
         "ok": True,
@@ -290,6 +369,11 @@ async def _opencode_send(request: ToolExecutionRequest) -> dict[str, Any]:
             "session": start_result["id"],
             "username": settings.opencode_username,
         }
+        aliases[str(start_result["id"])] = {
+            "base_url": settings.opencode_base_url,
+            "session": start_result["id"],
+            "username": settings.opencode_username,
+        }
         _save_aliases(aliases)
         session_config = {"session": start_result["id"]}
     session_id = session_config["session"]
@@ -302,7 +386,7 @@ async def _opencode_send(request: ToolExecutionRequest) -> dict[str, Any]:
             "model": MODEL,
             "agent": "build",
             "tools": {"task": False, "subagent": False},
-            "parts": [{"type": "text", "text": _guard_prompt(prompt)}],
+            "parts": [{"type": "text", "text": _guard_prompt(prompt, alias=alias)}],
         },
         base_url=session_config.get("base_url"),
         username=session_config.get("username"),
@@ -367,17 +451,67 @@ async def _opencode_status(request: ToolExecutionRequest) -> dict[str, Any]:
         "username": session_config.get("username"),
         "password_file": session_config.get("password_file"),
     }
-    statuses = _request("GET", "/session/status", **request_config)
     session = _request("GET", f"/session/{session_id}", **request_config)
-    messages = _request("GET", f"/session/{session_id}/message", query={"limit": "1"}, **request_config)
-    parts = messages[0].get("parts", []) if isinstance(messages, list) and messages else []
+    if not isinstance(session, dict) or not session.get("ok", True):
+        return {"ok": False, "session": session_id, "state": "unknown", "error": "Unable to read coding session"}
+    directory = session.get("directory")
+    if not directory:
+        return {"ok": False, "session": session_id, "state": "unknown", "error": "Coding session has no directory; cannot determine status"}
+    statuses = _request("GET", "/session/status", query={"directory": directory}, **request_config)
+    if not isinstance(statuses, dict) or not statuses.get("ok", True):
+        return {"ok": False, "session": session_id, "state": "unknown", "error": "Unable to read project-scoped coding status"}
+    messages = _request("GET", f"/session/{session_id}/message", query={"limit": "25"}, **request_config)
+    assistant_messages = [
+        item for item in messages
+        if isinstance(item, dict) and (item.get("info") or {}).get("role") == "assistant"
+    ] if isinstance(messages, list) else []
+    latest_assistant = max(
+        assistant_messages,
+        key=lambda item: int(((item.get("info") or {}).get("time") or {}).get("created") or 0),
+        default={},
+    )
+    user_messages = [
+        item for item in messages
+        if isinstance(item, dict) and (item.get("info") or {}).get("role") == "user"
+    ] if isinstance(messages, list) else []
+    latest_user = max(
+        user_messages,
+        key=lambda item: int(((item.get("info") or {}).get("time") or {}).get("created") or 0),
+        default={},
+    )
+    latest_info = latest_assistant.get("info", {})
+    user_info = latest_user.get("info", {})
+    # Parent IDs identify the request even when timestamps tie or an older
+    # response finishes after a newer request has already been submitted.
+    if user_info.get("id") and latest_info.get("parentID"):
+        current_turn = latest_info["parentID"] == user_info["id"]
+    elif latest_user:
+        assistant_created = (latest_info.get("time") or {}).get("created")
+        user_created = (user_info.get("time") or {}).get("created")
+        current_turn = bool(assistant_created and user_created and assistant_created > user_created)
+    else:
+        current_turn = True
+    parts = latest_assistant.get("parts", []) if current_turn else []
+    latest_time = latest_info.get("time", {}) if isinstance(latest_info, dict) else {}
+    completed_at = latest_time.get("completed") if isinstance(latest_time, dict) else None
+    finish_reason = str(latest_info.get("finish") or "").lower() if isinstance(latest_info, dict) else ""
+    runtime_state = statuses.get(session_id, {}) if isinstance(statuses, dict) else {}
+    runtime_state = runtime_state.get("type", "unknown") if isinstance(runtime_state, dict) else runtime_state
+    message_state = "idle" if current_turn and completed_at and finish_reason in {"stop", "end_turn"} else runtime_state
     return {
         "ok": True,
         "alias": alias,
         "session": session_id,
         "working_directory": session.get("directory"),
-        "state": statuses.get(session_id, "idle") if isinstance(statuses, dict) else "unknown",
+        # /session/status can report a stale project-wide busy bit for sessions
+        # whose latest turn is complete. Prefer completion on this exact
+        # session's most recent message; use runtime status only when there is
+        # no completion evidence.
+        "state": message_state,
         "recent_action": _recent_action(parts),
+        "waiting_for_input": (
+            _message_requests_input([latest_assistant]) if current_turn and not completed_at else False
+        ),
     }
 
 

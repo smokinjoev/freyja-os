@@ -1,0 +1,65 @@
+{
+  "date": "2026-11-29",
+  "agent": "Neo (Hermes Pilot)",
+  "host": "Atlas",
+  "primary_model": "Vulcan / qwen3.8:27b",
+  "frontends": [
+    "LibreChat",
+    "OpenWebUI"
+  ],
+  "versions": {
+    "hermes": "0.23.5",
+    "mcp_searxng": "2.12.0",
+    "himalaya": "3.0.0"
+  },
+  "verification": {
+    "real_photo_response": {
+      "passed": true,
+      "conversation_id": "REDACTED_PRIVATE_CONVERSATION_ID",
+      "inline_images": 4,
+      "all_image_urls_http_200": true,
+      "seconds_with_concurrent_tests": 528.0
+    },
+    "local_generation": {
+      "passed": true,
+      "seconds": 69,
+      "relative_image_url": "REDACTED_PRIVATE_MEDIA_URL",
+      "same_image_served_by_both_frontends": true
+    },
+    "household_and_code": {
+      "passed": true,
+      "conversation_id": "REDACTED_PRIVATE_CONVERSATION_ID",
+      "home_exposed_entities": 93,
+      "inbox_headers_read": 2,
+      "calendar_read": true,
+      "python_file_written_and_assertion_passed": true,
+      "device_changes": 0,
+      "calendar_changes": 0
+    },
+    "email_smtp": {
+      "authentication_status": 235,
+      "messages_sent": 0
+    },
+    "managed_opencode": {
+      "status_call_passed": true
+    },
+    "mcp_policy_tests": {
+      "passed": 5
+    },
+    "visual_browser": {
+      "verified": false,
+      "reason": "Mac locked; no browser or native app surfaces available"
+    }
+  },
+  "existing_five_agents": "running; not migrated",
+  "notes": [
+    "Tools are selected inside Hermes; frontend tool toggles are not required.",
+    "Response latency remains a pilot limitation.",
+    "Long-context acceptance was completed before this tool-wiring round; no claim of a repeated post-wiring stress test."
+  ],
+  "health": {
+    "Neo": 200,
+    "OpenWebUI": 200,
+    "LibreChat": 200
+  }
+}

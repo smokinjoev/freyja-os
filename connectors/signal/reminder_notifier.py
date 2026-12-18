@@ -28,7 +28,10 @@ class EmailReminderNotifier:
     async def dispatch_pending(self) -> dict[str, int | bool]:
         if not self.recipient:
             return {"sent": False, "candidate_count": 0, "marked_notified": 0}
-        candidates = self.store.list_unnotified(limit=200)
+        # Only acknowledge candidates represented in this delivery. The next
+        # dispatch will pick up the remaining pending candidates.
+        batch_size = min(self.max_items, max(1, (self.max_message_chars - 100) // 100))
+        candidates = self.store.list_unnotified(limit=batch_size)
         if not candidates:
             return {"sent": False, "candidate_count": 0, "marked_notified": 0}
         message = self._format_digest(candidates)
@@ -39,13 +42,15 @@ class EmailReminderNotifier:
     def _format_digest(self, candidates: list[dict[str, str | None]]) -> str:
         visible = candidates[: self.max_items]
         lines = ["I found some possible reminders in your email:"]
+        line_budget = max(1, (self.max_message_chars - 100) // max(1, len(visible)))
         for index, item in enumerate(visible, 1):
             due = datetime.fromisoformat(str(item["due_at"])).astimezone(self.timezone)
             due_text = due.strftime("%a, %b %-d at %-I:%M %p")
             summary = " ".join(str(item["summary"]).split())
             sender = str(item["sender"] or "").strip()
             detail = f" — {sender}" if sender else ""
-            lines.append(f"{index}. {summary} — due {due_text}{detail}")
+            line = f"{index}. {summary} — due {due_text}{detail}"
+            lines.append(line if len(line) <= line_budget else line[:line_budget - 1] + "…")
         remaining = len(candidates) - len(visible)
         if remaining:
             lines.append(f"…and {remaining} more.")

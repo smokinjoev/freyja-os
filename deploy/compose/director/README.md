@@ -276,3 +276,19 @@ freyja-certify rev2-approval-exercise \
 
 Keep the populated `.env`, generated reports that contain sensitive prompts, and
 runtime `data/` directory untracked as appropriate.
+
+## Google Calendar OAuth and reminder consolidation
+
+Google Calendar remains opt-in (`GOOGLE_CALENDAR_ENABLED=false`). Set
+`CALENDAR_DEFAULT_PROVIDER=google` only after OAuth setup with
+`scripts/google-calendar-oauth-setup.py`. The client secret stays in the read-only
+`secrets` mount. Place the refreshable token at
+`data/google-calendar/google-calendar-oauth-token.json`, owned by the runtime UID
+and mode 0600; the container reads it at
+`/app/data/google-calendar/google-calendar-oauth-token.json`. The parent directory
+must be writable for refresh. Do not make the entire secrets mount writable.
+
+The Gmail reminder monitor is enabled with the `gmail-reminders` Compose profile.
+Set `GMAIL_INBOX_OWNER` consistently on Director, monitor and Signal connector.
+Monitoring is read-only by default. Exact-message junk actions additionally
+require `GMAIL_INBOX_ACTIONS_ENABLED=true` and an authorized owner's request.

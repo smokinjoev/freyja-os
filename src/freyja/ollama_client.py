@@ -66,12 +66,13 @@ class OllamaClient:
         output_tokens: int | None = None,
         retry_on_empty_length: bool = True,
         images: list[ImageInput] | None = None,
+        system_prompt: str | None = None,
     ) -> dict:
         target_model = model or self.model
         if not target_model:
             return {"error": "No Ollama model configured"}
 
-        system_content = FREYJA_SYSTEM_PROMPT
+        system_content = system_prompt if system_prompt is not None else FREYJA_SYSTEM_PROMPT
         if tools_required:
             system_content = f"{FREYJA_SYSTEM_PROMPT}\n\n{FREYJA_TOOL_CALL_INSTRUCTION}"
 

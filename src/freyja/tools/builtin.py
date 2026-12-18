@@ -12,6 +12,7 @@ from freyja.tools.models import ToolDefinition, ToolExecutionRequest, ToolImplem
 from freyja.tools.registry import ToolRegistry
 from freyja.tools.calendar import register_calendar_tools
 from freyja.tools.cloyd_smith_loop import register_cloyd_smith_loop_tools
+from freyja.tools.codex_runtime import register_codex_tools
 from freyja.tools.home_assistant import register_home_assistant_tools
 from freyja.tools.identity import register_identity_tools
 from freyja.tools.local_host import register_local_host_tools
@@ -446,6 +447,7 @@ _BUILTIN_TOOL_NAMES = (
     "scheduled_reminder_create",
     "scheduled_reminder_update",
     "scheduled_reminder_stop",
+    "codex_health",
     "opencode_start",
     "opencode_send",
     "opencode_shell",
@@ -492,6 +494,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     register_scheduled_reminder_tools(registry)
     register_identity_tools(registry)
     register_home_assistant_tools(registry)
+    register_codex_tools(registry)
     register_opencode_tools(registry)
     register_cloyd_smith_loop_tools(registry)
     registry.register(

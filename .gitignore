@@ -43,3 +43,7 @@ backups/
 
 # Qwen session/configuration state
 .qwen/
+
+# Private consolidation/recovery state
+.codex-backups/
+*.pre-directory-status-fix
