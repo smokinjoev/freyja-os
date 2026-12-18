@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import platform
+import shlex
 import subprocess
 import time
 import urllib.error
@@ -179,14 +180,26 @@ def open_docker_desktop(dry_run: bool) -> dict[str, Any]:
 
 
 def compose_ps(compose: dict[str, Any]) -> dict[str, Any]:
-    command = ["docker", "compose"]
+    compose_command = ["docker", "compose"]
     env_file = compose.get("env_file")
     if env_file:
-        command += ["--env-file", str(env_file)]
+        compose_command += ["--env-file", str(env_file)]
     for compose_file in compose.get("files") or []:
-        command += ["-f", str(compose_file)]
-    command += ["ps", "--format", "json"]
-    result = run(command, timeout=25, cwd=Path(compose.get("project_dir") or REPO))
+        compose_command += ["-f", str(compose_file)]
+    compose_command += ["ps", "--format", "json"]
+    ssh_host = compose.get("ssh_host")
+    if ssh_host:
+        # Compose and its env file live on the remote Docker host. SSH runs only
+        # the read-only `ps` command; no environment values are read or returned.
+        command = [
+            "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+            str(ssh_host), shlex.join(compose_command),
+        ]
+        cwd = None
+    else:
+        command = compose_command
+        cwd = Path(compose.get("project_dir") or REPO)
+    result = run(command, timeout=35, cwd=cwd)
     services: list[dict[str, Any]] = []
     if result["ok"] and result["stdout"]:
         for line in result["stdout"].splitlines():

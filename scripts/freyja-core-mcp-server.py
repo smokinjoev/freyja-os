@@ -103,6 +103,8 @@ async def _core(tool: str, arguments: dict[str, Any] | None = None, ctx: Context
     agent_id = route_agent or token_agent or None
     if route_agent and token_agent and route_agent != token_agent:
         return _json({"ok": False, "error": "agent route does not match credential"})
+    if tool.startswith("pi.") and agent_id != "smith":
+        return _json({"ok": False, "error": "Pi coding workers are available only to Agent Smith."})
     # The route/token identity is authoritative. Never accept a memory
     # principal supplied by the client, or every MCP route would share Core's
     # default principal (agent:freyja).
@@ -124,7 +126,7 @@ mcp = MCPServer(
     description="Policy-aware discovery and dispatch for Iris-owned tools.",
     instructions=(
         "This server is a protocol wrapper only. Freyja Core owns tool logic, policy, memory, "
-        "Apple Calendar access, and OpenCode session control. Call the exposed tools rather than "
+        "Apple Calendar access, OpenCode session control, and asynchronous Pi coding workers. Call the exposed tools rather than "
         "duplicating behavior in the client."
     ),
 )
@@ -282,6 +284,92 @@ async def opencode_read(alias: str = "freyja-core-coder", limit: int = 20, ctx: 
     return await _core("opencode.read", {"alias": alias, "limit": limit}, ctx)
 
 
+@mcp.tool(name="pi.start", description="Start one asynchronous Pi coding worker on resident local Qwen4. Give the original goal and one bounded task; this returns immediately with a job ID.")
+async def pi_start(goal: str, task: str, directory: str = "", ctx: Context | None = None) -> str:
+    arguments: dict[str, Any] = {"goal": goal, "task": task}
+    if directory:
+        arguments["directory"] = directory
+    return await _core("pi.start", arguments, ctx)
+
+
+@mcp.tool(name="pi.status", description="Check one Pi worker job and read its recent report. Check occasionally, not in a tight polling loop.")
+async def pi_status(job_id: str, ctx: Context | None = None) -> str:
+    return await _core("pi.status", {"job_id": job_id}, ctx)
+
+
+@mcp.tool(name="pi.feedback", description="After a Pi worker finishes, continue the same session with Smith's review, corrected direction, and next bounded task.")
+async def pi_feedback(job_id: str, feedback: str, ctx: Context | None = None) -> str:
+    return await _core("pi.feedback", {"job_id": job_id, "feedback": feedback}, ctx)
+
+
+@mcp.tool(name="pi.stop", description="Stop a Pi worker that is stuck, unsafe, or no longer needed.")
+async def pi_stop(job_id: str, ctx: Context | None = None) -> str:
+    return await _core("pi.stop", {"job_id": job_id}, ctx)
+
+
+@mcp.tool(name="cloyd_smith.submit", description="Create a monitored coding job and return its Agent Runs receipt.")
+async def cloyd_smith_submit(
+    objective: str,
+    prompt: str = "",
+    smith_alias: str = "",
+    scope: str = "",
+    acceptance_criteria_json: str = "[]",
+    ctx: Context | None = None,
+) -> str:
+    try:
+        criteria = json.loads(acceptance_criteria_json or "[]")
+    except json.JSONDecodeError as exc:
+        return _json({"ok": False, "error": f"acceptance_criteria_json must be valid JSON: {exc.msg}"})
+    if not isinstance(criteria, list):
+        return _json({"ok": False, "error": "acceptance_criteria_json must encode a list."})
+    return await _core("cloyd_smith.submit", {
+        "objective": objective,
+        "prompt": prompt,
+        "smith_alias": smith_alias,
+        "scope": scope,
+        "acceptance_criteria": criteria,
+    }, ctx)
+
+
+@mcp.tool(name="cloyd_smith.status", description="Read Agent Runs queue and worker progress, optionally for one job.")
+async def cloyd_smith_status(job_id: str = "", ctx: Context | None = None) -> str:
+    return await _core("cloyd_smith.status", {"job_id": job_id}, ctx)
+
+
+@mcp.tool(name="cloyd_smith.follow_up", description="Give a coding worker a concrete correction on its monitored job.")
+async def cloyd_smith_follow_up(job_id: str, prompt: str, ctx: Context | None = None) -> str:
+    return await _core("cloyd_smith.follow_up", {"job_id": job_id, "prompt": prompt}, ctx)
+
+
+@mcp.tool(name="cloyd_smith.stop", description="Stop a queued or running monitored coding job.")
+async def cloyd_smith_stop(job_id: str, ctx: Context | None = None) -> str:
+    return await _core("cloyd_smith.stop", {"job_id": job_id}, ctx)
+
+
+@mcp.tool(name="cloyd_smith.replace", description="Replace a blocked job with a narrower monitored coding job.")
+async def cloyd_smith_replace(
+    job_id: str,
+    prompt: str,
+    objective: str = "",
+    smith_alias: str = "",
+    acceptance_criteria_json: str = "[]",
+    ctx: Context | None = None,
+) -> str:
+    try:
+        criteria = json.loads(acceptance_criteria_json or "[]")
+    except json.JSONDecodeError as exc:
+        return _json({"ok": False, "error": f"acceptance_criteria_json must be valid JSON: {exc.msg}"})
+    if not isinstance(criteria, list):
+        return _json({"ok": False, "error": "acceptance_criteria_json must encode a list."})
+    return await _core("cloyd_smith.replace", {
+        "job_id": job_id,
+        "prompt": prompt,
+        "objective": objective,
+        "smith_alias": smith_alias,
+        "acceptance_criteria": criteria,
+    }, ctx)
+
+
 @mcp.tool(name="memory.search", description="Search Freyja Core local memory.")
 async def memory_search(query: str = "", limit: int = 10, ctx: Context | None = None) -> str:
     return await _core("memory.search", {"query": query, "limit": limit}, ctx)
@@ -348,7 +436,7 @@ def app() -> Starlette:
                 "transport": "streamable_http",
                 "path": "/mcp/{agent_id}",
                 "core_tools": list(CORE_TOOL_NAMES),
-                "agent_id_supported": ["freyja", "freyja-test"],
+                "agent_id_supported": ["freyja", "freyja-test", "smith"],
                 "published_tools": list(CORE_TOOL_NAMES),
             }
         )

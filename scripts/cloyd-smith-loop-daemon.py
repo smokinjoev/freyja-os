@@ -27,18 +27,18 @@ from freyja.cloyd_smith_loop import (
     read_supervisor_heartbeat,
 )
 from freyja.tools.models import ToolExecutionRequest
-from freyja.tools.opencode_runtime import _opencode_output, _opencode_send, _opencode_start, _opencode_status, _opencode_stop, opencode_health
+from freyja.tools.opencode_runtime import ATLAS_DASHBOARD_ALIAS, ATLAS_DASHBOARD_DIRECTORY, _opencode_output, _opencode_send, _opencode_start, _opencode_status, _opencode_stop, opencode_health
 
 
 DEFAULT_STALE_AFTER_SECONDS = 300
 DEFAULT_SEND_TIMEOUT_SECONDS = int(os.environ.get("CLOYD_SMITH_FIRST_RESPONSE_BUDGET_SECONDS", "900") or "900")
 DEFAULT_FIRST_RESPONSE_BUDGET_SECONDS = int(os.environ.get("CLOYD_SMITH_FIRST_RESPONSE_BUDGET_SECONDS", "900") or "900")
 DEFAULT_CHECK_TIMEOUT_SECONDS = int(os.environ.get("CLOYD_SMITH_CHECK_TIMEOUT_SECONDS", "300") or "300")
-DEFAULT_MAX_REPAIR_ATTEMPTS = 2
+DEFAULT_MAX_REPAIR_ATTEMPTS = int(os.environ.get("CLOYD_SMITH_MAX_REPAIR_ATTEMPTS", "5") or "5")
 # The dedicated coder is large and can take several minutes to inspect a
 # repository and execute its first bounded change.  Progress is surfaced by
 # the heartbeat; do not mistake a legitimate long turn for a stuck worker.
-DEFAULT_MAX_BUSY_SECONDS = int(os.environ.get("CLOYD_SMITH_WHOLE_TASK_DEADLINE_SECONDS", "0") or "0")
+DEFAULT_MAX_BUSY_SECONDS = int(os.environ.get("CLOYD_SMITH_WHOLE_TASK_DEADLINE_SECONDS", "3600") or "3600")
 SECRET_PATTERNS = (
     re.compile(r"(?i)(authorization:\s*basic\s+)[A-Za-z0-9+/=._-]+"),
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"),
@@ -46,6 +46,11 @@ SECRET_PATTERNS = (
     re.compile(r"(?i)(password['\"]?\s*[:=]\s*['\"]?)[^'\"\s,}]+"),
     re.compile(r"(?i)(token['\"]?\s*[:=]\s*['\"]?)[^'\"\s,}]+"),
 )
+
+
+def _job_session_ref(job) -> str:
+    """Prefer the durable session id so a shared alias cannot steal job telemetry."""
+    return str(job.session_id or job.smith_alias)
 
 
 async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
@@ -63,10 +68,46 @@ async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
             results.append(await _reconcile_uncertain_job(store, job))
             continue
         if job.status == CloydSmithJobStatus.NEEDS_ATTENTION:
+            if job.phase == "whole_task_deadline_exceeded":
+                # A deadline is a handoff to the operator, not an invitation
+                # to submit a duplicate into the same busy worker.
+                results.append({"job_id": job.job_id, "status": job.status.value, "action": "deadline_waiting_for_operator"})
+                continue
             results.append(_queue_repair_if_allowed(store, job))
             continue
         if job.status == CloydSmithJobStatus.VERIFYING:
-            results.append(await _verify_completed_turn(store, job, job.last_evidence or {}, phase="verifying_resumed"))
+            if (job.metadata or {}).get("verification_refresh"):
+                worker_output = await _opencode_output(
+                    ToolExecutionRequest(
+                        tool_name="opencode_output",
+                        arguments={"alias": _job_session_ref(job), "limit": 5},
+                        actor="cloyd-smith-loop-5.2",
+                    )
+                )
+                if not worker_output.get("ok") or (job.session_id and worker_output.get("session") != job.session_id):
+                    store.add_event(job.job_id, "verification_refresh_session_mismatch", _bounded(worker_output))
+                    updated = store.update(
+                        job.job_id,
+                        CloydSmithJobUpdate(
+                            status=CloydSmithJobStatus.NEEDS_ATTENTION,
+                            phase="verification_refresh_session_mismatch",
+                            next_action="reconcile the recorded OpenCode session before verification",
+                            last_evidence={"worker_output": _bounded(worker_output)},
+                            error="Worker output did not come from the session recorded for this Agent Run.",
+                        ),
+                    )
+                    results.append({"job_id": job.job_id, "status": updated.status.value, "action": "verification_session_mismatch"})
+                    continue
+                store.add_event(job.job_id, "verification_refresh_worker_output", _bounded(worker_output))
+                results.append(await _verify_completed_turn(
+                    store,
+                    job,
+                    worker_output,
+                    phase="verification_refresh",
+                    stop_reason="operator_requested_verification_refresh",
+                ))
+            else:
+                results.append(await _verify_completed_turn(store, job, job.last_evidence or {}, phase="verifying_resumed"))
             continue
         if job.status == CloydSmithJobStatus.STALE:
             results.append(await _recover_stale_job(store, job))
@@ -137,7 +178,14 @@ async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
                 started = await _opencode_start(
                     ToolExecutionRequest(
                         tool_name="opencode_start",
-                        arguments={"alias": job.smith_alias, "directory": settings.repository_root},
+                        arguments={
+                            "alias": job.smith_alias,
+                            "directory": (
+                                "/home/joe/cloyd-services"
+                                if job.smith_alias == "atlas-dashboard"
+                                else settings.repository_root
+                            ),
+                        },
                         actor="cloyd-smith-loop-5.2",
                     )
                 )
@@ -190,7 +238,7 @@ async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
                 ToolExecutionRequest(
                     tool_name="opencode_send",
                     arguments={
-                        "alias": str(started.get("session") or job.smith_alias) if started.get("reused") else job.smith_alias,
+                        "alias": str(started.get("session") or job.smith_alias),
                         "prompt": prompt,
                         "timeout_seconds": DEFAULT_SEND_TIMEOUT_SECONDS,
                     },
@@ -202,19 +250,42 @@ async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
                 status = await _opencode_status(
                     ToolExecutionRequest(
                         tool_name="opencode_status",
-                        arguments={"alias": job.smith_alias},
+                        arguments={"alias": str(started.get("session") or job.session_id or job.smith_alias)},
                         actor="cloyd-smith-loop-5.2",
                     )
                 )
                 store.add_event(job.job_id, "smith_status_after_send_timeout", _bounded(status))
                 if status.get("ok") and status.get("state") == "idle":
+                    expected_session = str(started.get("session") or job.session_id or "")
+                    if expected_session and status.get("session") != expected_session:
+                        updated = store.update(job.job_id, CloydSmithJobUpdate(
+                            status=CloydSmithJobStatus.UNKNOWN,
+                            phase="send_timeout_session_mismatch",
+                            next_action="reconcile the timed-out submission's exact OpenCode session",
+                            last_evidence=_bounded(status),
+                            error="OpenCode status did not match the session used for the submission.",
+                        ))
+                        store.add_event(job.job_id, "send_timeout_session_mismatch", {"expected": expected_session, "actual": status.get("session")})
+                        results.append({"job_id": job.job_id, "status": updated.status.value, "action": "send_timeout_session_mismatch"})
+                        continue
                     review = await _opencode_output(
                         ToolExecutionRequest(
                             tool_name="opencode_output",
-                            arguments={"alias": job.smith_alias, "limit": 3},
+                            arguments={"alias": str(started.get("session") or job.session_id or job.smith_alias), "limit": 3},
                             actor="cloyd-smith-loop-5.2",
                         )
                     )
+                    if not review.get("ok") or (expected_session and review.get("session") != expected_session):
+                        updated = store.update(job.job_id, CloydSmithJobUpdate(
+                            status=CloydSmithJobStatus.UNKNOWN,
+                            phase="send_timeout_output_mismatch",
+                            next_action="reconcile the timed-out submission's exact OpenCode session",
+                            last_evidence=_bounded(review),
+                            error="OpenCode output did not match the session used for the submission.",
+                        ))
+                        store.add_event(job.job_id, "send_timeout_output_mismatch", _bounded(review))
+                        results.append({"job_id": job.job_id, "status": updated.status.value, "action": "send_timeout_output_mismatch"})
+                        continue
                     store.add_event(job.job_id, "smith_output_after_send_timeout", _bounded(review))
                     updated = store.update(
                         job.job_id,
@@ -300,7 +371,7 @@ async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
             status = await _opencode_status(
                 ToolExecutionRequest(
                     tool_name="opencode_status",
-                    arguments={"alias": job.smith_alias},
+                    arguments={"alias": _job_session_ref(job)},
                     actor="cloyd-smith-loop-5.2",
                 )
             )
@@ -329,6 +400,21 @@ async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
                     ),
                 )
                 results.append({"job_id": job.job_id, "status": updated.status.value, "action": "telemetry_unknown"})
+                continue
+            # OpenCode status is project-scoped. A different session in the
+            # same directory can be idle while this job's session is still
+            # running; never attribute that state to the job.
+            if job.session_id and status.get("session") != job.session_id:
+                reason = "OpenCode returned telemetry for a different session; refusing to inspect or verify another worker's turn."
+                store.add_event(job.job_id, "smith_status_session_mismatch", {"expected": job.session_id, "actual": status.get("session")})
+                updated = store.update(job.job_id, CloydSmithJobUpdate(
+                    status=CloydSmithJobStatus.UNKNOWN,
+                    phase="session_mismatch",
+                    next_action="reconcile the job's recorded OpenCode session",
+                    last_evidence=_bounded(status),
+                    error=reason,
+                ))
+                results.append({"job_id": job.job_id, "status": updated.status.value, "action": "session_mismatch"})
                 continue
             if status.get("state") != "idle":
                 if _status_indicates_waiting_for_input(status):
@@ -387,10 +473,22 @@ async def _run_once(store: CloydSmithJobStore) -> list[dict[str, Any]]:
             output = await _opencode_output(
                 ToolExecutionRequest(
                     tool_name="opencode_output",
-                    arguments={"alias": job.smith_alias, "limit": 3},
+                    arguments={"alias": _job_session_ref(job), "limit": 3},
                     actor="cloyd-smith-loop-5.2",
                 )
             )
+            if not output.get("ok") or (job.session_id and output.get("session") != job.session_id):
+                reason = "OpenCode output did not come from the session recorded for this Agent Run."
+                store.add_event(job.job_id, "smith_output_session_mismatch", _bounded(output))
+                updated = store.update(job.job_id, CloydSmithJobUpdate(
+                    status=CloydSmithJobStatus.UNKNOWN,
+                    phase="output_session_mismatch",
+                    next_action="reconcile the job's recorded OpenCode session",
+                    last_evidence=_bounded(output),
+                    error=reason,
+                ))
+                results.append({"job_id": job.job_id, "status": updated.status.value, "action": "output_session_mismatch"})
+                continue
             store.add_event(job.job_id, "smith_output", _bounded(output))
             if job.stop_intent == "after_current_turn":
                 results.append(_stop_after_current_turn(store, job, output, working_directory=str(status.get("working_directory") or "")))
@@ -493,7 +591,7 @@ def _recheck_verified_jobs(store: CloydSmithJobStore) -> list[dict[str, Any]]:
             results.append({"job_id": job.job_id, "status": updated.status.value, "action": "verified_stale_after_edit"})
             continue
 
-        check_results = _run_check_commands(job.check_commands)
+        check_results = _run_check_commands(job.check_commands, smith_alias=job.smith_alias)
         all_passed = all(int(result.get("exit_code") or 0) == 0 and not result.get("timed_out") for result in check_results)
         evidence = _capture_revision_evidence(job, {"result": "verification refreshed after working-tree change"}, check_results=check_results)
         status = CloydSmithJobStatus.VERIFIED if all_passed else CloydSmithJobStatus.NEEDS_ATTENTION
@@ -688,7 +786,7 @@ async def _reconcile_uncertain_job(store: CloydSmithJobStore, job) -> dict[str, 
     status = await _opencode_status(
         ToolExecutionRequest(
             tool_name="opencode_status",
-            arguments={"alias": job.smith_alias},
+            arguments={"alias": _job_session_ref(job)},
             actor="cloyd-smith-loop-5.2",
         )
     )
@@ -770,7 +868,7 @@ async def _reconcile_uncertain_job(store: CloydSmithJobStore, job) -> dict[str, 
     output = await _opencode_output(
         ToolExecutionRequest(
             tool_name="opencode_output",
-            arguments={"alias": job.smith_alias, "limit": 3},
+            arguments={"alias": _job_session_ref(job), "limit": 3},
             actor="cloyd-smith-loop-5.2",
         )
     )
@@ -806,6 +904,17 @@ async def _verify_completed_turn(
     stop_reason: str = "smith_idle",
     no_check_action: str = "ready_for_review",
 ) -> dict[str, Any]:
+    if job.session_id and output.get("session") != job.session_id:
+        reason = "Refusing verification because worker output does not match the session recorded for this Agent Run."
+        store.add_event(job.job_id, "verification_session_mismatch", {"expected": job.session_id, "actual": output.get("session")})
+        updated = store.update(job.job_id, CloydSmithJobUpdate(
+            status=CloydSmithJobStatus.NEEDS_ATTENTION,
+            phase="verification_session_mismatch",
+            next_action="reconcile the recorded worker session before verifying",
+            last_evidence={"output": _bounded(output)},
+            error=reason,
+        ))
+        return {"job_id": job.job_id, "status": updated.status.value, "action": "verification_session_mismatch"}
     _record_heartbeat(
         store,
         job_id=job.job_id,
@@ -850,7 +959,7 @@ async def _verify_completed_turn(
         "verification_started",
         {"phase": phase, "check_commands": job.check_commands, "session_id": job.session_id},
     )
-    check_results = _run_check_commands(job.check_commands)
+    check_results = _run_check_commands(job.check_commands, smith_alias=job.smith_alias, directory=working_directory)
     all_passed = all(int(result.get("exit_code") or 0) == 0 and not result.get("timed_out") for result in check_results)
     evidence = _capture_revision_evidence(job, output, check_results=check_results)
     status = CloydSmithJobStatus.VERIFIED if all_passed else CloydSmithJobStatus.NEEDS_ATTENTION
@@ -894,7 +1003,7 @@ async def _external_worker_busy(store: CloydSmithJobStore, job) -> dict[str, Any
     status = await _opencode_status(
         ToolExecutionRequest(
             tool_name="opencode_status",
-            arguments={"alias": job.smith_alias},
+            arguments={"alias": _job_session_ref(job)},
             actor="cloyd-smith-loop-5.2",
         )
     )
@@ -913,6 +1022,36 @@ async def _record_long_busy_warning_if_needed(
     if not heartbeat or heartbeat.state != CloydSmithJobStatus.RUNNING.value:
         return None
     elapsed_seconds = int((datetime.now(UTC) - (heartbeat.started_at or heartbeat.updated_at)).total_seconds())
+    if DEFAULT_MAX_BUSY_SECONDS > 0 and elapsed_seconds > DEFAULT_MAX_BUSY_SECONDS:
+        reason = (
+            f"Smith exceeded the {DEFAULT_MAX_BUSY_SECONDS}s whole-task deadline without reviewable output. "
+            "The worker session was left running; inspect it before retrying."
+        )
+        store.add_event(job.job_id, "whole_task_deadline_exceeded", {"status": _bounded(status), "elapsed_seconds": elapsed_seconds})
+        updated = store.update(
+            job.job_id,
+            CloydSmithJobUpdate(
+                status=CloydSmithJobStatus.NEEDS_ATTENTION,
+                phase="whole_task_deadline_exceeded",
+                next_action="inspect the still-running worker session; do not dispatch a duplicate",
+                last_evidence={"status": _bounded(status), "elapsed_seconds": elapsed_seconds},
+                error=reason,
+            ),
+        )
+        _record_heartbeat(
+            store,
+            job_id=job.job_id,
+            alias=job.smith_alias,
+            session_id=job.session_id,
+            state=updated.status.value,
+            phase=updated.phase,
+            last_action=_last_action_name(status) or "opencode_status",
+            last_message=_summary_text(status),
+            last_error=reason,
+            working_directory=str(status.get("working_directory") or ""),
+            stop_reason="whole_task_deadline_exceeded_worker_preserved",
+        )
+        return {"job_id": job.job_id, "status": updated.status.value, "action": "whole_task_deadline_exceeded"}
     if elapsed_seconds <= DEFAULT_FIRST_RESPONSE_BUDGET_SECONDS:
         return None
     if heartbeat.phase == "first_response_warning":
@@ -947,7 +1086,7 @@ async def _recover_stale_job(store: CloydSmithJobStore, job) -> dict[str, Any]:
     status = await _opencode_status(
         ToolExecutionRequest(
             tool_name="opencode_status",
-            arguments={"alias": job.smith_alias},
+            arguments={"alias": _job_session_ref(job)},
             actor="cloyd-smith-loop-5.2",
         )
     )
@@ -978,7 +1117,7 @@ async def _recover_stale_job(store: CloydSmithJobStore, job) -> dict[str, Any]:
         output = await _opencode_output(
             ToolExecutionRequest(
                 tool_name="opencode_output",
-                arguments={"alias": job.smith_alias, "limit": 3},
+                arguments={"alias": _job_session_ref(job), "limit": 3},
                 actor="cloyd-smith-loop-5.2",
             )
         )
@@ -1034,7 +1173,7 @@ async def _stop_job(store: CloydSmithJobStore, job_id: str) -> dict[str, Any]:
     stopped = await _opencode_stop(
         ToolExecutionRequest(
             tool_name="opencode_stop",
-            arguments={"alias": job.smith_alias},
+            arguments={"alias": _job_session_ref(job)},
             actor="cloyd-smith-loop-5.2",
         )
     )
@@ -1085,11 +1224,7 @@ Acceptance criteria:
 Agreed check commands:
 {checks}
 
-Rules:
-- Do not use subagents or task delegation.
-- Use direct commands only.
-- Keep work bounded and report commands, diffs, tests, blockers, and evidence.
-- Stop after reporting. Cloyd owns the master plan.
+Return a concise report with commands, observed outputs, changed files, and any remaining gap.
 """
 
 
@@ -1166,23 +1301,51 @@ def _bounded(payload: Any, *, limit: int = 20000) -> dict[str, Any]:
     return {"truncated": True, "text": text[-limit:]}
 
 
-def _run_check_commands(commands: list[str]) -> list[dict[str, Any]]:
+def _run_check_commands(commands: list[str], *, smith_alias: str = "", directory: str = "") -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     cwd = Path(settings.repository_root).expanduser()
+    remote_target = os.environ.get("CLOYD_SMITH_ATLAS_SSH_TARGET", "joe@100.119.235.114")
+    remote_key = Path(os.environ.get("CLOYD_SMITH_ATLAS_SSH_KEY", "~/.ssh/id_ed25519")).expanduser()
+    remote = smith_alias == ATLAS_DASHBOARD_ALIAS
     for command in commands:
         started_at = datetime.now(UTC)
         try:
-            completed = subprocess.run(
-                command,
-                cwd=cwd,
-                shell=True,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=DEFAULT_CHECK_TIMEOUT_SECONDS,
-            )
+            if remote:
+                remote_directory = directory if directory.startswith("/") else ATLAS_DASHBOARD_DIRECTORY
+                script = f"cd {remote_directory!r} || exit $?\n{command}\n"
+                completed = subprocess.run(
+                    [
+                        "ssh",
+                        "-i",
+                        str(remote_key),
+                        "-o",
+                        "BatchMode=yes",
+                        "-o",
+                        "ConnectTimeout=10",
+                        remote_target,
+                        "bash",
+                        "-s",
+                    ],
+                    input=script,
+                    cwd=cwd,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=DEFAULT_CHECK_TIMEOUT_SECONDS,
+                )
+            else:
+                completed = subprocess.run(
+                    command,
+                    cwd=cwd,
+                    shell=True,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=DEFAULT_CHECK_TIMEOUT_SECONDS,
+                )
             result = {
                 "command": command,
+                "execution_host": "atlas" if remote else "director",
                 "exit_code": completed.returncode,
                 "timed_out": False,
                 "stdout": _truncate_text(_redact(completed.stdout or ""), 8000),
@@ -1194,6 +1357,7 @@ def _run_check_commands(commands: list[str]) -> list[dict[str, Any]]:
         except subprocess.TimeoutExpired as exc:
             result = {
                 "command": command,
+                "execution_host": "atlas" if remote else "director",
                 "exit_code": 124,
                 "timed_out": True,
                 "stdout": _truncate_text(_redact(exc.stdout or ""), 8000),
@@ -1203,6 +1367,37 @@ def _run_check_commands(commands: list[str]) -> list[dict[str, Any]]:
                 "timeout_seconds": DEFAULT_CHECK_TIMEOUT_SECONDS,
             }
         results.append(result)
+    return results
+
+
+async def _run_worker_check_commands(commands: list[str], *, alias: str) -> list[dict[str, Any]]:
+    """Run independent checks through the same OpenCode host/session as Smith."""
+    results: list[dict[str, Any]] = []
+    for command in commands:
+        started_at = datetime.now(UTC)
+        response = await _opencode_shell(
+            ToolExecutionRequest(
+                tool_name="opencode_shell",
+                arguments={"alias": alias, "command": command},
+                actor="cloyd-smith-loop-verifier",
+            )
+        )
+        action = response.get("recent_action") if isinstance(response, dict) else None
+        output_text = str((action or {}).get("output") or response.get("output") or "") if isinstance(response, dict) else ""
+        exit_code = (action or {}).get("exit_code") if isinstance(action, dict) else response.get("exit_code") if isinstance(response, dict) else None
+        if exit_code is None:
+            exit_code = 0 if response.get("ok") else 1
+        results.append({
+            "command": command,
+            "execution_host": "atlas-opencode" if alias == ATLAS_DASHBOARD_ALIAS else "opencode-worker",
+            "exit_code": int(exit_code),
+            "timed_out": False,
+            "stdout": _truncate_text(_redact(output_text), 8000),
+            "stderr": _truncate_text(_redact(str((action or {}).get("error") or "")), 8000),
+            "worker_response": _bounded(response, limit=4000),
+            "started_at": started_at.isoformat(),
+            "completed_at": datetime.now(UTC).isoformat(),
+        })
     return results
 
 
@@ -1226,6 +1421,43 @@ def _truncate_text(value: Any, limit: int) -> str:
 
 def _capture_revision_evidence(job, output: dict[str, Any], *, check_results: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     captured_check_results = list(check_results or [])
+    if job.smith_alias == ATLAS_DASHBOARD_ALIAS:
+        target = os.environ.get("CLOYD_SMITH_ATLAS_SSH_TARGET", "joe@100.119.235.114")
+        key = Path(os.environ.get("CLOYD_SMITH_ATLAS_SSH_KEY", "~/.ssh/id_ed25519")).expanduser()
+        script = (
+            f"cd {ATLAS_DASHBOARD_DIRECTORY!r} || exit $?\n"
+            "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then\n"
+            "  printf 'HEAD '; git rev-parse HEAD\n"
+            "  printf 'STATUS\\n'; git status --short\n"
+            "  printf 'DIFF '; git diff --binary HEAD | shasum -a 256\n"
+            "  printf 'UNTRACKED\\n'; git ls-files --others --exclude-standard\n"
+            "else\n"
+            "  printf 'NO_GIT_REPOSITORY\\n'; find . -maxdepth 2 -type f ! -path './.git/*' -exec shasum -a 256 {} \\; | sort\n"
+            "fi\n"
+        )
+        result = subprocess.run(
+            ["ssh", "-i", str(key), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", target, "bash", "-s"],
+            input=script,
+            cwd=Path(settings.repository_root).expanduser(),
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=DEFAULT_CHECK_TIMEOUT_SECONDS,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(_truncate_text(result.stderr or "Atlas revision evidence collection failed", 1000))
+        head_match = re.search(r"(?m)^HEAD ([0-9a-f]+)$", result.stdout)
+        evidence = {
+            "repository": f"{target}:{ATLAS_DASHBOARD_DIRECTORY}",
+            "execution_host": "atlas",
+            "git_evidence": _truncate_text(result.stdout, 12000),
+            "check_commands": job.check_commands,
+            "check_results": captured_check_results,
+            "captured_at": datetime.now(UTC).isoformat(),
+            "head": head_match.group(1) if head_match else None,
+        }
+        evidence["working_tree_sha256"] = __import__("hashlib").sha256(result.stdout.encode()).hexdigest()
+        return evidence
     recent_action = output.get("recent_action")
     if isinstance(recent_action, dict):
         captured_check_results.append(recent_action)
@@ -1328,6 +1560,9 @@ def _last_action_name(payload: dict[str, Any]) -> str | None:
 
 
 def _status_indicates_waiting_for_input(payload: dict[str, Any]) -> bool:
+    explicit = payload.get("waiting_for_input")
+    if isinstance(explicit, bool):
+        return explicit
     text = json.dumps(_bounded(payload, limit=4000), default=str).lower()
     markers = (
         "permission",

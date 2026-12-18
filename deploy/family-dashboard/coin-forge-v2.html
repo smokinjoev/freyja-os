@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coin Forge II</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141827;color:#eff3ff;font:1rem system-ui}main{max-width:940px;margin:auto;padding:24px;display:grid;gap:24px;grid-template-columns:1fr 1fr}section{text-align:center}h1,h2,h3{color:#ffc75a}button{font:inherit;color:inherit;background:#26324a;border:1px solid #526381;border-radius:12px;padding:12px;min-height:48px;touch-action:manipulation;cursor:pointer;width:100%}button:disabled{opacity:.55;cursor:default}button[aria-pressed=true]{border-color:#ffc75a;background:#31415f}#coin{display:block;margin:24px auto;width:170px;height:170px;border:9px solid #c88725;border-radius:50%;background:#ffc75a;color:#543500;font-size:4rem;font-weight:bold;width:170px}#coin:active{transform:scale(.95)}nav{display:flex;gap:6px;flex-wrap:wrap}.row small{display:block;margin-top:4px;color:#aab4cc}.prestige{background:#4a2632;border-color:#a1495c}.prestige[aria-pressed=true]{background:#6b3140;border-color:#ffc75a}.warn{color:#ff9aa8}#balance{font-size:2rem;font-weight:bold}#map{max-height:18rem;overflow:auto;text-align:left;padding-left:2rem}progress{width:100%;accent-color:#ffc75a}.stat{font-variant-numeric:tabular-nums}@media(max-width:680px){main{grid-template-columns:1fr;gap:12px}#coin{width:135px;height:135px;margin:16px auto}}
+</style>
+<main><section><h1>Coin Forge II</h1><div id="balance"></div><p id="rate"></p><button id="coin" aria-label="Forge coins">$</button><p id="insightline"></p><small id="save-status">Progress saves in this browser.</small></section>
+<article><nav aria-label="Game tracks" id="tabs"></nav><div id="panel"></div></article></main>
+<script>
+'use strict';
+// name, baseCost, baseCps, unlockEarned(lifetime coins)
+const B=[['Cursor',15,.1,0],['Grandma',100,1,50],['Farm',1100,8,500],['Factory',12000,47,5e3],['Bank',130000,260,5e4],['Mine',1400000,1400,5e5]];
+// [name,cost,target(-1 tap,-2 all,>=0 building),mult,reqType('earned','clicks','settles','insight'),req]
+const U=[['Sturdy Mouse',100,-1,2,'clicks',25],['Iron Finger',500,-1,2,'clicks',100],['Golden Hand',5000,-1,3,'clicks',500],['Plastic Tips',100,0,2,'earned',50],['Bronze Tips',500,0,2,'earned',2e3],['Loving Grandmas',1000,1,2,'settles',5],['Grandma Union',5000,1,2,'settles',25],['Fertilizer',11000,2,2,'earned',5e4],['Hydroponics',55000,2,2,'settles',100],['Robot Workers',120000,3,2,'earned',5e5],['Quantum Rigs',600000,3,2,'settles',500],['Compound Interest',1300000,4,2,'earned',5e6],['Deep Shafts',14000000,5,2,'earned',5e7],['Tap Focus I',25000,-1,3,'clicks',1e3],['Tap Focus II',2e6,-1,3,'clicks',1e4],['Global Polish I',1e5,-2,2,'earned',1e6],['Global Polish II',5e6,-2,2,'settles',1e3]];
+// [name,baseCost,duration s,payMult,unlock(reqType,req)]
+const C=[['Call 0DTE',500,30,3,['settles',0]],['Put Wheel',5e3,120,3.5,['settles',10]],['Straddle',5e4,480,4,['settles',50]],['Futures Basket',5e5,1800,4.5,['settles',250]],['Vol Fund',5e6,7200,5,['settles',1e3]],['Synth CDO',5e7,36e3,6,['settles',5e3]]];
+// [name, cost(insight), effect string, apply, reqNode(-1 none)]
+const R=[['Strike Training',5,'Tap power ×2','tap',-1],['Automation',10,'Building output ×1.5','cps',-1],['Yield Curve',15,'Contract pay ×1.5','contract',-1],['Deep Focus',25,'Tap power ×2','tap',0],['Assembly Lines',50,'Building output ×2','cps',1],['Theta Harvest',75,'Contract pay ×2','contract',2],['Quantum Forge',150,'All output ×2','all',3],['Insight Engine',200,'Insight rate ×2','insight',5],['Singularity',500,'All output ×3','all',6]];
+const key='coin-forge-v2',zeros=()=>Array(6).fill(0),$=id=>document.getElementById(id);
+let s={coins:0,earned:0,clicks:0,owned:zeros(),up:[],fp:0,dp:0,settles:zeros(),insight:0,res:[],ct:C.map(()=>[]),ctBought:0,roll:C.map(()=>true),last:Date.now()};
+try{Object.assign(s,JSON.parse(localStorage.getItem(key)));while(s.ct.length<C.length)s.ct.push([]);}catch(e){}
+function save(){try{localStorage.setItem(key,JSON.stringify(s));}catch(e){$('save-status').textContent='This browser could not save your progress.';}}
+// ---- formulas ----
+const fmt=n=>new Intl.NumberFormat(undefined,{notation:n>=1000?'compact':'standard',maximumFractionDigits:n>=100?0:2}).format(n);
+const resCount=k=>s.res.filter(r=>R[r][3]===k).length;
+function forgeMult(){
+  let m=(1+.5*s.fp)*(1+.02*s.earned**.05);
+  if(s.res.includes(6))m*=2;
+  if(s.res.includes(8))m*=3;
+  return m;
+}
+function derivMult(){
+  let m=1+s.dp*(1+.25*s.fp);
+  if(s.res.includes(2))m*=1.5;
+  if(s.res.includes(5))m*=2;
+  return m;
+}
+function bMult(i){let m=1;for(const j of s.up){const u=U[j];if(u[2]===i||(u[2]===-2))m*=u[3];}return m*(1+.5*resCount('cps'))*forgeMult();}
+function tapMult(){let m=1;for(const j of s.up){const u=U[j];if(u[2]===-1||(u[2]===-2))m*=u[3];}return m*(1+resCount('tap'))*forgeMult();}
+function cps(){return B.reduce((sum,b,i)=>sum+b[1]*s.owned[i]*bMult(i),0);}
+function contractCps(i){
+  const live=s.ct[i].length;
+  if(!live)return 0;
+  return C[i][1]*live*(1/Math.max(1,C[i][2]))*derivMult()*(1+.1*resCount('contract'));
+}
+function totalCcps(){return C.reduce((sum,c,i)=>sum+contractCps(i),0);}
+function click(){return 1*tapMult()+.02*(cps()+totalCcps());}
+function insightRate(){ // per second: from cps (tiny) + per settle (fixed)
+  const base=1e-4*Math.sqrt(Math.max(0,cps()+totalCcps())) + 0.05*Math.log10(1+s.settles.reduce((a,b)=>a+b,0));
+  return base*(1+resCount('insight'));
+}
+const bCost=i=>B[i][1]*1.15**s.owned[i];
+const bUnlocked=i=>s.earned>=B[i][3];
+const uReqMet=j=>{const[,cost,t,m,rt,req]=U[j];const v=rt==='earned'?s.earned:rt==='clicks'?s.clicks:rt==='settles'?s.settles.reduce((a,b)=>a+b,0):s.insight;return v>=req;};
+const cUnlocked=i=>{const rt=C[i][4][0],req=C[i][4][1];const v=rt==='settles'?s.settles.reduce((a,b)=>a+b,0):s.earned;return v>=req;};
+const cCost=i=>Math.round(C[i][1]*2.5**s.ctBought);
+const rAvail=j=>R[j][4]<0||s.res.includes(R[j][4]);
+const fpGain=()=>Math.floor(Math.sqrt(s.earned/1e5));
+const dpGain=()=>Math.floor(Math.sqrt(s.settles.reduce((a,b)=>a+b,0)/100));
+const fpReq=fpGain();const dpReq=dpGain();
+let tab='Forge',confirm=null,rows=[];
+// ---- render ----
+function prestigeRow(name,gainText,loseText,req,gain){
+  const armed=confirm===name;
+  add(armed?`CONFIRM ${name} prestige`:`Prestige: ${name}`,()=>armed?`GAIN: ${gainText} · LOSE: ${loseText} · tap again to confirm`:req>0?`${gain} available`:'not enough progress',armed||gain>0,()=>{if(!armed){confirm=name;render();return;}prestige(name);});
+}
+function prestige(name){
+  if(name==='Forge'&&fpGain()>0){const g=fpGain();s.fp+=g;s.coins=0;s.owned=zeros();s.up=s.up.filter(j=>U[j][2]===-2);confirm=null;}
+  else if(name==='Derivatives'&&dpGain()>0){const g=dpGain();s.dp+=g;s.settles=zeros();s.ct=C.map(()=>[]);confirm=null;}
+  save();render();
+}
+function render(){
+  const panel=$('panel');panel.replaceChildren();rows.length=0;
+  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===tab);
+  function add(title,details,enabled,action){
+    const btn=document.createElement('button'),name=document.createElement('strong'),info=document.createElement('small');btn.className='row'+(btn.className.includes('prestige')?'':'');info.className='warn';btn.append(name,info);panel.append(btn);
+    const upd=()=>{btn.disabled=!enabled();name.textContent=title;info.textContent=details();};rows.push(upd);upd();
+    btn.onclick=()=>{if(btn.disabled)return;action();save();render();};
+  }
+  if(tab==='Forge'){
+    add('Upgrades',()=>`${s.up.length}/${U.length} purchased · see list below`,()=>false,()=>{});
+    U.forEach(([,cost,t,m,,],j)=>{
+      if(s.up.includes(j))return;
+      if(!uReqMet(j))return;
+      add(`Upgrade: ${U[j][0]}`,()=>`${fmt(cost)} coins · ×${m} ${U[j][2]===-2?'all output':U[j][2]===-1?'tap power':'building output'}`,()=>s.coins>=cost,()=>{s.coins-=cost;s.up.push(j);});
+    });
+    B.forEach(([nm,base,rate,lvl],i)=>{
+      if(!bUnlocked(i)){const li=document.createElement('p');li.innerHTML=`<button disabled>Locked · unlock at ${fmt(B[i][3])} lifetime coins</button>`;panel.append(li);return;}
+      add(nm,()=>`${fmt(bCost(i))} coins · owned ${s.owned[i]} · +${fmt(rate*bMult(i))}/s each`,()=>s.coins>=bCost(i),()=>{s.coins-=bCost(i);s.owned[i]++;});
+    });
+    if(fpReq>0)prestigeRow('Forge',`Forge level ${s.fp+fpReq} (×${1+.5*(s.fp+fpReq)} base mult, +50% per level now)`,`coins→0, all ${B.length} buildings zeroed, non-global upgrades lost; global upgrades + levels kept`,fpReq,fpReq);
+    else add('Forge prestige',()=>'earn more lifetime coins to unlock',()=>false,()=>{});
+  }
+  if(tab==='Derivatives'){
+    C.forEach(([nm,cost,dur,pay,[rt,req]],i)=>{
+      if(!cUnlocked(i)){const li=document.createElement('p');li.innerHTML=`<button disabled>Locked · requires ${fmt(req)} settles</button>`;panel.append(li);return;}
+      add(nm,()=>`cost ${fmt(cCost(i))} · term ${dur}s · pays ${fmt(cost/dur*pay*derivMult())}/s while live · live ${s.ct[i].length} · auto-roll ${s.roll[i]?'ON':'OFF'}`,()=>s.coins>=cCost(i)&&s.ct[i].length<20,()=>{s.coins-=cCost(i);s.ctBought++;s.ct[i].push(Date.now()+dur*1e3);s.insight+=Math.max(1,Math.log10(1+s.settles.reduce((a,b)=>a+b,0))+1);});
+      const li=document.createElement('p');const roll=document.createElement('button');roll.textContent=`Auto-roll ${s.roll[i]?'ON':'OFF'}`;roll.onclick=()=>{s.roll[i]=!s.roll[i];save();render();};li.append(roll);panel.append(li);
+    });
+    if(dpReq>0)prestigeRow('Derivatives',`Derivative level ${s.dp+dpGain()} (yield ×${1+(s.dp+dpGain())*(1+.25*s.fp)})`,`all contracts, settle counts zeroed; Forge progress untouched`,dpReq,dpReq);
+    else add('Derivatives prestige',()=>'settle contracts to unlock',()=>false,()=>{});
+  }
+  if(tab==='Research'){
+    add('Insight',()=>`rate ${fmt(insightRate())}/s · insight ${fmt(s.insight)} · from clicks, contract settlements and passive cps`,()=>false,()=>{});
+    R.forEach(([nm,icost,eff,,req],j)=>{
+      if(s.res.includes(j))return;
+      if(!rAvail(j)){panel.append(Object.assign(document.createElement('p'),{innerHTML:'<button disabled>Locked · research previous node first</button>'}));return;}
+      add(nm,()=>`${fmt(icost)} insight · ${eff}`,()=>s.insight>=icost,()=>{s.insight-=icost;s.res.push(j);});
+    });
+    if(s.res.length===R.length)panel.append(Object.assign(document.createElement('p'),{textContent:'All research complete!'}));
+  }
+  refresh();
+}
+function refresh(){
+  $('balance').textContent=`${fmt(s.coins)} coins`;
+  $('rate').textContent=`${fmt(cps()+totalCcps())}/s · ${fmt(click())}/tap · Forge lvl ${s.fp} · Deriv lvl ${s.dp}`;
+  $('insightline').textContent=`Insight: ${fmt(s.insight)} (${fmt(insightRate())}/s) · Research ${s.res.length}/${R.length}`;
+  rows.forEach(u=>u());
+}
+for(const name of ['Forge','Derivatives','Research']){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{tab=name;confirm=null;render();};$('tabs').append(b);}
+$('coin').onclick=()=>{s.coins+=click();s.earned+=click();s.clicks++;s.insight+=.001*(1+resCount('insight'));refresh();save();};
+function setOff(i,t){s.settles[i]++;}
+let lastTick=performance.now(),lastInsight=0;
+setInterval(()=>{
+  const now=performance.now();const dt=Math.min((now-lastTick)/1000,1);lastTick=now;
+  const gain=(cps()+totalCcps())*dt;
+  s.coins+=gain;s.earned+=gain;
+  // insight passive
+  lastInsight+=insightRate()*dt;
+  if(lastInsight>=1){const whole=Math.floor(lastInsight);s.insight+=whole;lastInsight-=whole;}
+  // contract expiry
+  const nowMs=Date.now();
+  C.forEach((c,i)=>{
+    let exp=0;
+    s.ct[i]=s.ct[i].filter(t=>{if(t<=nowMs){exp++;return false;}return true;});
+    if(exp){
+      s.settles[i]+=exp;
+      const pay=c[1]*C[i][2]*exp*derivMult()*(1+.1*resCount('contract'));
+      s.coins+=pay;s.earned+=pay;
+      s.insight+=(Math.log10(1+s.settles.reduce((a,b)=>a+b,0))+1)*exp;
+      if(s.roll[i]&&s.coins>=cCost(i)&&s.ct[i].length<20){s.coins-=cCost(i);s.ctBought++;s.ct[i].push(nowMs+c[2]*1e3);}
+    }
+  });
+  refresh();
+},250);
+setInterval(save,5000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
+render();
+</script>
+</html>

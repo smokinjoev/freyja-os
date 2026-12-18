@@ -5,6 +5,7 @@ services:
     image: ${SIGNAL_REST_API_IMAGE:-bbernhard/signal-cli-rest-api:0.101}
     restart: unless-stopped
     environment:
+      GMAIL_INBOX_OWNER: ${GMAIL_INBOX_OWNER:-joe}
       MODE: native
     expose:
       - "8080"

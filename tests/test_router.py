@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+import httpx
+
 from freyja.config import Settings, settings
 from freyja.iris_router import IrisRouteRecommendation, IrisShadowResult
 from freyja.media import ImageInput
@@ -15,6 +17,33 @@ from freyja.router import RouteRequest, Router
 from freyja.tools.builtin import register_builtin_tools
 from freyja.tools.models import ToolDefinition, ToolExecutionRequest
 from freyja.tools.registry import ToolRegistry
+
+
+async def test_openrouter_client_sends_images_and_native_tools(monkeypatch):
+    from freyja.openrouter_client import OpenRouterClient
+
+    real_client = httpx.AsyncClient
+    requests = []
+
+    def handle(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert payload["messages"][1]["content"][1]["image_url"]["url"] == "data:image/png;base64,ZmFrZQ=="
+        assert payload["tools"][0]["function"]["name"] == "hostname"
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": None, "tool_calls": [{"function": {"name": "hostname", "arguments": "{}"}}],
+        }}]})
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(handle), **kwargs))
+    client = OpenRouterClient(api_key="synthetic", model="test-model")
+    kwargs = dict(prompt="inspect", images=[ImageInput(data_base64="ZmFrZQ==", mime_type="image/png")],
+                  tools=[ToolDefinition(name="hostname", description="Host")])
+    response = await client.chat(**kwargs, tools_required=True)
+    assert response["response"] == ""
+    assert response["tool_calls"][0]["function"]["name"] == "hostname"
+    assert requests[0]["tool_choice"] == "required"
+    await client.chat(**kwargs, tools_required=False)
+    assert "tool_choice" not in requests[1]
 
 
 @pytest.fixture
@@ -1407,6 +1436,66 @@ async def test_image_tool_request_passes_tools_to_local_vision(router: Router, r
 
 
 class TestToolLoop:
+    async def test_openrouter_native_tool_call_keeps_images_and_allows_final_answer(self, router, registry, monkeypatch):
+        monkeypatch.setattr(settings, "openrouter_api_key", "synthetic")
+        monkeypatch.setattr(settings, "openrouter_allowlist", "openai/gpt-4o-mini")
+        router.openrouter_client.healthy.return_value = True
+        router.openrouter_client.chat.side_effect = [
+            {"response": None, "tool_calls": [{"function": {"name": "hostname", "arguments": "{}"}}]},
+            {"response": "Verified hostname."},
+        ]
+        image = ImageInput(data_base64="ZmFrZQ==", mime_type="image/png")
+        result = await router.execute(RouteRequest(
+            prompt="Inspect this with a tool", provider="cloud", tools_required=True, images=[image],
+        ))
+        assert result.response == "Verified hostname."
+        assert result.tool_results[0]["tool_name"] == "hostname"
+        first, final = router.openrouter_client.chat.await_args_list
+        assert first.kwargs["images"] == [image]
+        assert first.kwargs["tools"]
+        assert first.kwargs["tools_required"] is True
+        assert final.kwargs["tools_required"] is False
+
+    async def test_reminder_list_continues_to_requested_update(self, router, monkeypatch, registry):
+        monkeypatch.setattr(settings, "ollama_model", "qwen2.5:7b")
+        monkeypatch.setattr(settings, "ollama_min_chat_parameters_b", 3)
+        router.ollama_client.healthy.return_value = True
+        updates = []
+
+        async def list_reminders(request):
+            return {"reminders": [{"reminder_id": "meds", "text": "Medication"}]}
+
+        async def update_reminder(request):
+            updates.append(request.arguments)
+            return {"updated": True}
+
+        registry.unregister("scheduled_reminder_list")
+        registry.unregister("scheduled_reminder_update")
+        registry.register(ToolDefinition(name="scheduled_reminder_list", description="List"), list_reminders)
+        registry.register(ToolDefinition(name="scheduled_reminder_update", description="Update",
+            input_schema={"type": "object", "properties": {"reminder_id": {"type": "string"}}}), update_reminder)
+        router.ollama_client.chat.side_effect = [
+            {"message": {"content": self._tool_call("scheduled_reminder_list")}},
+            {"message": {"content": self._tool_call("scheduled_reminder_update", {"reminder_id": "meds"})}},
+        ]
+        result = await router.execute(RouteRequest(
+            prompt="SCHEDULED REMINDER MODE: Move my medication reminder to 1 PM.",
+            provider="local", tools_required=True,
+        ))
+        assert updates == [{"reminder_id": "meds"}]
+        assert result.response == "I updated that reminder."
+
+    async def test_calendar_action_cannot_claim_success_without_tool(self, router, monkeypatch, registry):
+        monkeypatch.setattr(settings, "ollama_model", "qwen2.5:7b")
+        monkeypatch.setattr(settings, "ollama_min_chat_parameters_b", 3)
+        router.ollama_client.healthy.return_value = True
+        router.ollama_client.chat.return_value = {"message": {"content": "Created it."}}
+        result = await router.execute(RouteRequest(
+            prompt="CALENDAR ACTION MODE: Add an appointment tomorrow.", provider="local", tools_required=True,
+        ))
+        assert "couldn't verify" in result.response
+        assert result.tool_results == []
+
     @pytest.fixture
     def registry(self) -> ToolRegistry:
         r = ToolRegistry(audit_enabled=False)

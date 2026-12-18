@@ -14,6 +14,7 @@ from freyja.agent_runtime_v3 import AgentRuntimeV3
 from freyja.config import settings
 from freyja.contracts import CanonicalRequest, CanonicalResponse, CanonicalSender
 from freyja.foundation_models import AuditEvent, AuditEventType, GatewaySender, SecurityDomainId, SemanticEvent
+from freyja.voice_chat import basic_voice_response, is_basic_voice_prompt
 from freyja.freyja3_audit import Freyja3AuditAccessError, Freyja3AuditQuery, Freyja3AuditStore
 from freyja.freyja3_machines import Freyja3MachineAccessError, Freyja3MachineHeartbeat, Freyja3MachineStatusStore
 from freyja.freyja3_memory import (
@@ -470,6 +471,24 @@ async def shortcut_message(request: ShortcutMessageRequest, raw_request: Request
     prompt = request.prompt.strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="Shortcut prompt is required.")
+
+    if is_basic_voice_prompt(prompt):
+        basic = await basic_voice_response(prompt)
+        if basic.get("ok"):
+            spoken = _voice_friendly_response(str(basic["response"]))
+            observability = basic.get("observability") or {}
+            return {
+                "response": spoken,
+                "spoken": spoken,
+                "conversation_id": f"shortcut-conv:{request.conversation_id.strip() or 'homepod'}",
+                "request_id": request.request_id or f"shortcut-{uuid.uuid4()}",
+                "provider": "ollama",
+                "model": basic.get("model"),
+                "lane": "basic_voice",
+                "latency_ms": observability.get("latency_ms"),
+                "prompt_tokens": observability.get("prompt_tokens"),
+                "generated_tokens": observability.get("generated_tokens"),
+            }
 
     trace_id = request.request_id or f"shortcut-{uuid.uuid4()}"
     canonical_request = CanonicalRequest(

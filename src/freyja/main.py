@@ -78,6 +78,7 @@ from freyja.memory.principal import principal_from_headers
 from freyja.ollama_client import OllamaClient
 from freyja.openrouter_client import OpenRouterClient
 from freyja.open_webui_tools import open_webui_tools_router
+from freyja.voice_chat import basic_voice_response, is_basic_voice_prompt
 from freyja.router import RouteRequest, router
 from freyja.semantic_events import SemanticEventPermissionError, SemanticEventQuery, SemanticEventStore
 from freyja.terminal_smith import TerminalSmithConfig, TerminalSmithController
@@ -109,6 +110,12 @@ DIRECTOR_DISCORD_IMAGE_NEXUS_MODEL = "external-ollama/qwen3.8:27b"
 
 class AgentRunFollowUpRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
+    check_commands: list[str] | None = Field(default=None, max_length=10)
+
+
+class AgentRunVerificationRefreshRequest(BaseModel):
+    check_commands: list[str] = Field(min_length=1, max_length=10)
+    session_id: str | None = Field(default=None, max_length=80)
 
 
 class AgentRunBlockRequest(BaseModel):
@@ -674,17 +681,17 @@ async def agent_runs_follow_up_job(job_id: str, request: AgentRunFollowUpRequest
         raise HTTPException(status_code=404, detail=f"Unknown Cloyd-Smith job: {job_id}") from None
     if job_is_archived(job):
         raise HTTPException(status_code=409, detail=f"Job {job_id} is archived; restore it before follow-up.")
-    if job.status not in {CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
-        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.status.value}; only needs-review, blocked, or stale jobs can receive a follow-up from the monitor.")
+    if job.status not in {CloydSmithJobStatus.NEEDS_REVIEW, CloydSmithJobStatus.NEEDS_ATTENTION, CloydSmithJobStatus.BLOCKED, CloydSmithJobStatus.STALE}:
+        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.status.value}; only needs-review, needs-attention, blocked, or stale jobs can receive a follow-up from the monitor.")
     follow_up_prompt = request.prompt.strip()
     if not follow_up_prompt:
         raise HTTPException(status_code=422, detail="Follow-up prompt cannot be blank.")
     metadata = dict(job.metadata or {})
     follow_up = dict(metadata.get("follow_up") or {})
     attempts = int(follow_up.get("attempts") or 0)
-    if attempts >= 1:
-        store.add_event(job_id, "operator_follow_up_limit_reached", {"source": "agent-runs-page", "attempts": attempts, "previous_status": job.status.value})
-        raise HTTPException(status_code=409, detail=f"Job {job_id} already has a bounded follow-up; mark blocked or create a new job instead of looping.")
+    if attempts >= 3:
+        store.add_event(job_id, "operator_follow_up_limit_reached", {"source": "agent-runs-page", "attempts": attempts, "limit": 3, "previous_status": job.status.value})
+        raise HTTPException(status_code=409, detail=f"Job {job_id} reached the limit of three bounded follow-ups; review the evidence and mark blocked or create a narrower replacement.")
     attempts += 1
     follow_up.update(
         {
@@ -701,6 +708,7 @@ async def agent_runs_follow_up_job(job_id: str, request: AgentRunFollowUpRequest
             status=CloydSmithJobStatus.QUEUED,
             phase="operator_follow_up_queued",
             current_prompt=follow_up_prompt,
+            check_commands=[item.strip() for item in request.check_commands if item.strip()] if request.check_commands is not None else None,
             submission_id="",
             next_action="send_to_smith",
             last_evidence={"operator_action": "follow_up", "attempt": attempts},
@@ -716,13 +724,46 @@ async def agent_runs_follow_up_job(job_id: str, request: AgentRunFollowUpRequest
             state="queued",
             phase="operator_follow_up_queued",
             last_action="operator_follow_up",
-            last_message=f"Queued bounded follow-up attempt {attempts}.",
+            last_message=f"Queued bounded follow-up attempt {attempts}/3.",
             working_directory="",
             started_at=datetime.now(UTC),
             stop_reason=None,
         )
     )
     return {"ok": True, "action": "follow-up", "job": updated.model_dump(mode="json")}
+
+
+@app.post("/agent-runs/api/jobs/{job_id}/verification-refresh")
+async def agent_runs_refresh_verification(job_id: str, request: AgentRunVerificationRefreshRequest) -> dict[str, Any]:
+    """Queue a fresh supervisor verification for a verified job with corrected checks."""
+    store = CloydSmithJobStore()
+    try:
+        job = store.get(job_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Unknown Cloyd-Smith job: {job_id}") from None
+    if job.status != CloydSmithJobStatus.VERIFIED:
+        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.status.value}; verification refresh requires verified state.")
+    checks = [item.strip() for item in request.check_commands if item.strip()]
+    if not checks:
+        raise HTTPException(status_code=422, detail="At least one nonblank check command is required.")
+    metadata = dict(job.metadata or {})
+    metadata["verification_refresh"] = {"requested_at": datetime.now(UTC).isoformat(), "previous_status": job.status.value}
+    store.add_event(job_id, "verification_refresh_requested", {"check_count": len(checks), "source": "agent-runs-api"})
+    updated = store.update(
+        job_id,
+        CloydSmithJobUpdate(
+            status=CloydSmithJobStatus.VERIFYING,
+            phase="verification_refresh_queued",
+            check_commands=checks,
+            session_id=request.session_id or None,
+            next_action="run fresh independent verification",
+            last_evidence={},
+            revision_evidence={},
+            metadata=metadata,
+            error="",
+        ),
+    )
+    return {"ok": True, "action": "verification-refresh-queued", "job": updated.model_dump(mode="json")}
 
 
 @app.post("/agent-runs/api/jobs/{job_id}/replace")
@@ -1656,13 +1697,13 @@ def _agent_runs_diagnostics(runs: list[dict[str, Any]], *, supervisor: dict[str,
                 "detail": "One or more jobs have been retried at least twice. Stop blind retries; inspect the OpenCode error/output and tighten the next prompt or runtime before trying again.",
             }
         )
-    followed_up = [run for run in runs if int(run.get("follow_up_attempts") or 0) >= 1 and run.get("job_status") in {"needs_review", "blocked", "stale"}]
+    followed_up = [run for run in runs if int(run.get("follow_up_attempts") or 0) >= 3 and run.get("job_status") in {"needs_review", "needs_attention", "blocked", "stale"}]
     if followed_up:
         diagnostics.append(
             {
                 "level": "review",
-                "title": "Follow-up already used",
-                "detail": "One or more jobs already consumed their bounded follow-up. Mark done only with evidence, otherwise mark blocked with a concrete reason.",
+                "title": "Follow-up limit reached",
+                "detail": "One or more jobs have reached the limit of three bounded follow-ups. Mark done only with evidence, otherwise mark blocked with a concrete reason.",
             }
         )
     if any(run["job_status"] == "blocked" and run.get("phase") == "send_failed" for run in runs):
@@ -2163,7 +2204,7 @@ def _agent_runs_html() -> str:
 		        (action === 'done' && !run.archived && status === 'needs_review') ||
 		        (action === 'clear' && !run.archived && ['verified', 'done', 'stopped'].includes(status)) ||
 		        (action === 'restore' && run.archived) ||
-		        (action === 'follow-up' && !run.archived && ['needs_review', 'blocked', 'stale'].includes(status) && !run.follow_up_attempts) ||
+		        (action === 'follow-up' && !run.archived && ['needs_review', 'needs_attention', 'blocked', 'stale'].includes(status) && (run.follow_up_attempts || 0) < 3) ||
 		        (action === 'queue-replacement' && !run.archived && status === 'blocked' && !!run.replacement_prompt) ||
 		        (action === 'replace' && !run.archived && status === 'blocked' && !!run.suggested_prompt) ||
 		        (action === 'block' && !run.archived && ['needs_review', 'queued', 'running', 'stale'].includes(status)) ||
@@ -2213,7 +2254,7 @@ def _agent_runs_html() -> str:
         'Do the next queue-clearing action now instead of only describing it:',
         '- If evidence is complete and acceptable, mark this job done/reviewed.',
         '- If it cannot proceed, mark this job blocked with the concrete reason.',
-        '- If more work is needed, send exactly one bounded follow-up Smith/OpenCode task with verification requirements.',
+        '- If more work is needed, send up to three bounded follow-up Smith/OpenCode tasks with specific corrections and verification requirements.',
         'Then tell me what action you took and what remains, if anything.'
 	      ].join('\\n');
 	    }
@@ -3638,6 +3679,24 @@ async def shortcut_message(request: ShortcutMessageRequest, raw_request: Request
     if not prompt:
         raise HTTPException(status_code=400, detail="Shortcut prompt is required.")
 
+    if is_basic_voice_prompt(prompt):
+        basic = await basic_voice_response(prompt)
+        if basic.get("ok"):
+            response = _voice_friendly_response(str(basic["response"]))
+            observability = basic.get("observability") or {}
+            return {
+                "response": response,
+                "spoken": response,
+                "conversation_id": f"shortcut-conv:{request.conversation_id.strip() or 'homepod'}",
+                "request_id": request.request_id or f"shortcut-{uuid.uuid4()}",
+                "provider": "ollama",
+                "model": basic.get("model"),
+                "lane": "basic_voice",
+                "latency_ms": observability.get("latency_ms"),
+                "prompt_tokens": observability.get("prompt_tokens"),
+                "generated_tokens": observability.get("generated_tokens"),
+            }
+
     conversation_id = f"shortcut-conv:{request.conversation_id.strip() or 'homepod'}"
     trace_id = request.request_id or f"shortcut-{uuid.uuid4()}"
     canonical_request = CanonicalRequest(
@@ -3957,37 +4016,78 @@ def _openai_chat_response(
     }
 
 
-def _openai_chat_stream(response: dict[str, Any]) -> StreamingResponse:
-    created = int(response.get("created") or time.time())
-    response_id = str(response.get("id") or f"chatcmpl-{uuid.uuid4()}")
-    model = str(response.get("model") or "agent-smith")
-    content = str(response["choices"][0]["message"].get("content") or "")
-
+def _openai_chat_stream(
+    response_or_task: dict[str, Any] | asyncio.Task[dict[str, Any]],
+    *,
+    progress_queue: asyncio.Queue[str] | None = None,
+) -> StreamingResponse:
     async def events():
-        first_chunk = {
-            "id": response_id,
-            "object": "chat.completion.chunk",
-            "created": created,
-            "model": model,
-            "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
-        }
-        content_chunk = {
-            "id": response_id,
-            "object": "chat.completion.chunk",
-            "created": created,
-            "model": model,
-            "choices": [{"index": 0, "delta": {"content": content}, "finish_reason": None}],
-        }
-        final_chunk = {
-            "id": response_id,
-            "object": "chat.completion.chunk",
-            "created": created,
-            "model": model,
-            "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
-        }
-        for chunk in (first_chunk, content_chunk, final_chunk):
-            yield f"data: {json.dumps(jsonable_encoder(chunk), separators=(',', ':'))}\n\n"
-        yield "data: [DONE]\n\n"
+        task = None if isinstance(response_or_task, dict) else response_or_task
+        progress_task = None
+        started_at = time.monotonic()
+        last_progress_at = started_at
+        last_progress = "Request accepted; preparing the agent run"
+        try:
+            if task is None:
+                response = response_or_task
+            else:
+                yield f"data: {json.dumps({'event': {'type': 'status', 'data': {'description': last_progress, 'done': False}}}, separators=(',', ':'))}\n\n"
+                while not task.done():
+                    if progress_queue is not None and progress_task is None:
+                        progress_task = asyncio.create_task(progress_queue.get())
+                    waiters = {task, progress_task} if progress_task is not None else {task}
+                    done, _ = await asyncio.wait(waiters, timeout=10, return_when=asyncio.FIRST_COMPLETED)
+                    if task in done:
+                        break
+                    if progress_task is not None and progress_task in done:
+                        last_progress = progress_task.result()
+                        progress_task = None
+                        last_progress_at = time.monotonic()
+                        description = last_progress
+                    else:
+                        now = time.monotonic()
+                        idle_seconds = int(now - last_progress_at)
+                        elapsed = int(now - started_at)
+                        description = f"{last_progress} · no new progress for {idle_seconds}s · total {elapsed}s; use Stop if this looks stuck"
+                    yield f"data: {json.dumps({'event': {'type': 'status', 'data': {'description': description, 'done': False}}}, separators=(',', ':'))}\n\n"
+                response = await task
+                yield f"data: {json.dumps({'event': {'type': 'status', 'data': {'description': 'Response ready', 'done': True}}}, separators=(',', ':'))}\n\n"
+            created = int(response.get("created") or time.time())
+            response_id = str(response.get("id") or f"chatcmpl-{uuid.uuid4()}")
+            model = str(response.get("model") or "agent-smith")
+            content = str(response["choices"][0]["message"].get("content") or "")
+            first_chunk = {
+                "id": response_id,
+                "object": "chat.completion.chunk",
+                "created": created,
+                "model": model,
+                "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+            }
+            content_chunk = {
+                "id": response_id,
+                "object": "chat.completion.chunk",
+                "created": created,
+                "model": model,
+                "choices": [{"index": 0, "delta": {"content": content}, "finish_reason": None}],
+            }
+            final_chunk = {
+                "id": response_id,
+                "object": "chat.completion.chunk",
+                "created": created,
+                "model": model,
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            }
+            for chunk in (first_chunk, content_chunk, final_chunk):
+                yield f"data: {json.dumps(jsonable_encoder(chunk), separators=(',', ':'))}\n\n"
+            yield "data: [DONE]\n\n"
+        finally:
+            # A disconnected client must not leave the agent or queue reader running.
+            pending = [item for item in (task, progress_task) if item is not None]
+            for item in pending:
+                if not item.done():
+                    item.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
 
     return StreamingResponse(events(), media_type="text/event-stream")
 
@@ -4178,35 +4278,52 @@ async def openai_compatible_chat_completions(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         if gateway_result.handoff is None:
             raise HTTPException(status_code=403, detail="Freyja 5 Gateway rejected request.")
-        result = await AgentRuntimeV3(
-            tool_registry=get_registry(),
-            memory_store=freyja3_memory_store,
-            run_inference=settings.freyja5_openai_live_inference_enabled,
-            allow_cloud_fallback=False,
-        ).arun(gateway_result.handoff)
-        duration_ms = int((time.monotonic() - start) * 1000)
-        response_body = _openai_chat_response(
-            request_id=request_id,
-            content=_freyja5_openai_response_text(result),
-            duration_ms=duration_ms,
-            smith_mode="freyja5",
-            smith_status="degraded" if result.degraded else "completed",
-            model=request.model,
-            extra_freyja={
-                "trace_id": result.trace_id,
-                "agent": result.agent_id,
-                "agent_model": request.model,
-                "route": result.requested_route,
-                "endpoint": result.inference_endpoint_id,
-                "provider": result.inference_provider,
-                "egress_state": result.egress_state,
-                "attachment_count": len(attachments),
-                "trace": result.trace_summary,
-                **({"agent_model_metadata": agent_model} if agent_model else {}),
-            },
-        )
+        progress_queue: asyncio.Queue[str] = asyncio.Queue(maxsize=80)
+
+        def report_progress(description: str) -> None:
+            # OpenWebUI renders native status frames; never include prompts or tool arguments.
+            safe_description = description[:240]
+            if progress_queue.full():
+                try:
+                    progress_queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            progress_queue.put_nowait(safe_description)
+
+        async def run_agent() -> dict[str, Any]:
+            result = await AgentRuntimeV3(
+                tool_registry=get_registry(),
+                memory_store=freyja3_memory_store,
+                run_inference=settings.freyja5_openai_live_inference_enabled,
+                allow_cloud_fallback=False,
+                progress_callback=report_progress,
+            ).arun(gateway_result.handoff)
+            duration_ms = int((time.monotonic() - start) * 1000)
+            return _openai_chat_response(
+                request_id=request_id,
+                content=_freyja5_openai_response_text(result),
+                duration_ms=duration_ms,
+                smith_mode="freyja5",
+                smith_status="degraded" if result.degraded else "completed",
+                model=request.model,
+                extra_freyja={
+                    "trace_id": result.trace_id,
+                    "agent": result.agent_id,
+                    "agent_model": request.model,
+                    "route": result.requested_route,
+                    "endpoint": result.inference_endpoint_id,
+                    "provider": result.inference_provider,
+                    "egress_state": result.egress_state,
+                    "attachment_count": len(attachments),
+                    "trace": result.trace_summary,
+                    **({"agent_model_metadata": agent_model} if agent_model else {}),
+                },
+            )
+
         if request.stream:
-            return _openai_chat_stream(response_body)
+            task = asyncio.create_task(run_agent())
+            return _openai_chat_stream(task, progress_queue=progress_queue)
+        response_body = await run_agent()
         return response_body
 
     request_id = f"smith-openai-{uuid.uuid4()}"

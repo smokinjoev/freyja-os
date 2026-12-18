@@ -28,7 +28,7 @@ CHILD_AGENT_IDS = {"agent-44", "jenna"}
 OPENWEBUI_TOOL_IDS = {
     "freyja": ["opencode_runtime", "cloyd_smith_loop", "freyja_home_memory", "iris_apple", "home_assistant", "weather", "atlas_status", "vulcan_agent"],
     "cloyd": ["opencode_runtime", "cloyd_smith_loop", "freyja_home_memory", "atlas_internal_fetch", "weather", "iris_apple", "home_assistant"],
-    "smith": ["opencode_runtime", "cloyd_smith_loop"],
+    "smith": ["cloyd_smith_loop"],
 }
 
 
@@ -253,15 +253,28 @@ def validate_export(export: dict[str, Any]) -> list[str]:
         errors.append("Agent Smith must export as agent/freyja-coder")
     if smith_freyja.get("model_profile") != "coding":
         errors.append("Agent Smith must use the coding model profile")
-    if set(smith_tools.get("coding") or []) != {"opencode.start", "opencode.send", "opencode.shell", "opencode.stop"}:
-        errors.append("Agent Smith must have the OpenCode coding runtime tools")
+    required_smith_coding = {
+        "cloyd_smith.submit", "cloyd_smith.stop", "cloyd_smith.retry",
+        "cloyd_smith.mark_done", "cloyd_smith.mark_blocked",
+        "cloyd_smith.follow_up", "cloyd_smith.replace",
+    }
+    if set(smith_tools.get("coding") or []) != required_smith_coding:
+        errors.append("Agent Smith must use the durable monitored coding job controls")
+    if set(smith_tools.get("allow") or []) != {"cloyd_smith.status"}:
+        errors.append("Agent Smith must read status from the durable monitored job queue")
     for prohibited in ("calendar.create", "reminders.create", "messaging.send", "home.device_action", "cloud_fallback"):
         if prohibited not in set(smith_tools.get("deny") or []):
             errors.append(f"Agent Smith must deny {prohibited}")
     if set(smith_tools.get("confirm") or []):
         errors.append("Agent Smith must not have household confirm tools")
-    if set(smith_meta.get("toolIds") or []) < set(OPENWEBUI_TOOL_IDS["smith"]):
-        errors.append("Agent Smith must retain OpenWebUI OpenCode and Cloyd-Smith tools")
+    if "cloyd_smith_loop" not in set(smith_meta.get("toolIds") or []):
+        errors.append("Agent Smith must retain the OpenWebUI Cloyd-Smith loop tool")
+    if "opencode_runtime" in set(smith_meta.get("toolIds") or []) or any(
+        tool.startswith("opencode.")
+        for category in ("allow", "coding", "confirm")
+        for tool in smith_tools.get(category, [])
+    ):
+        errors.append("Agent Smith must not have a direct OpenCode path that bypasses the monitor")
 
     for agent_id in CHILD_AGENT_IDS:
         child = records.get(agent_id) or {}

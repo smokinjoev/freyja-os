@@ -89,6 +89,10 @@ class SignalRestTransport:
         timestamp_ms = data_message.get("timestamp") or envelope.get("timestamp")
         if not isinstance(sender, str) or not sender.strip():
             raise UnsupportedSignalEvent("data message has no sender")
+        if is_sync_message:
+            destination = data_message.get("destinationNumber") or data_message.get("destination")
+            if destination != sender:
+                raise UnsupportedSignalEvent("sync message is not a note to self")
         if not isinstance(timestamp_ms, int):
             raise UnsupportedSignalEvent("data message has no timestamp")
 
@@ -239,7 +243,10 @@ class SignalRestTransport:
             client = await self._client()
             result = await client.post(f"{self._base_url}/v2/send", json=payload)
             result.raise_for_status()
-            response_payload = result.json()
+            try:
+                response_payload = result.json()
+            except ValueError:
+                response_payload = {}
             timestamp = response_payload.get("timestamp") if isinstance(response_payload, dict) else None
             if isinstance(timestamp, str) and timestamp.isdigit():
                 timestamp = int(timestamp)

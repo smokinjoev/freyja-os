@@ -12,7 +12,8 @@
       header { margin-bottom: 28px; }
       h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.03em; }
       header p { max-width: 720px; margin: 8px 0 0; color: var(--muted); }
-      .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+      header .portal-addresses { color: #91a9c7; font: .78rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; align-items: start; }
       section { min-height: 270px; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 18px 45px #050a1444; }
       h2 { margin: 0 0 4px; font-size: 1.15rem; }
       section > p { margin: 0 0 18px; color: var(--muted); font-size: .93rem; }
@@ -20,41 +21,334 @@
       a:hover, a:focus-visible { border-color: var(--accent); background: #1c2c45; outline: none; transform: translateY(-1px); }
       a strong { display: block; color: var(--accent); }
       a span { display: block; margin-top: 2px; color: var(--muted); font-size: .82rem; }
+      a .ip-addresses { margin-top: 6px; color: #91a9c7; font: .72rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+      .service-item { margin: 10px 0; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; background: #111b2b; transition: .15s ease; }
+      .service-item:hover, .service-item:focus-within { border-color: var(--accent); background: #1c2c45; }
+      .service-item > a { margin: 0; padding: 0; border: 0; background: none; }
+      .service-item > a:hover, .service-item > a:focus-visible { background: none; transform: none; }
+      .service-item .ip-addresses { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 7px; }
+      .service-item .ip-addresses a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: #91a9c7; font: inherit; text-decoration: underline; }
+      .service-item .ip-addresses a:hover, .service-item .ip-addresses a:focus-visible { color: var(--accent); background: none; transform: none; }
+      .opencodex-workspace { grid-column: 1 / -1; min-height: 0; background: linear-gradient(135deg, #1b2d46 0%, #172338 62%, #1d2940 100%); }
+      .mode-switch { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 2px 0 16px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: #101827; }
+      .mode-switch button { min-width: 120px; padding: 10px 18px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; font: inherit; font-weight: 700; cursor: pointer; transition: .15s ease; }
+      .mode-switch button:hover, .mode-switch button:focus-visible { color: var(--text); outline: 2px solid var(--accent); outline-offset: -2px; }
+      .mode-switch button[aria-selected="true"] { color: #07111f; background: var(--accent); box-shadow: 0 5px 18px #050a1466; }
+      .mode-panel { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 14px; align-items: stretch; }
+      .mode-launch, .mode-logs { margin: 0; min-height: 112px; display: flex; flex-direction: column; justify-content: center; }
+      .mode-launch strong, .mode-logs strong { font-size: 1.08rem; }
+      .mode-hint { margin: 13px 0 0; color: #91a9c7; font: .78rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .brewpi-workspace { grid-column: 1 / -1; min-height: 0; display: none; background: linear-gradient(135deg, #1d3327 0%, #17291f 62%, #1b2f24 100%); }
+      .brewpi-workspace.brewpi-live { display: block; }
+      .brewpi-status { margin: 2px 0 14px; color: #9fd8b4; font: .8rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+      .brewpi-chart { width: 100%; height: 180px; margin: 6px 0 2px; border: 1px solid var(--line); border-radius: 10px; background: #0d1a12; }
+      .brewpi-frame-wrap { margin-top: 12px; }
+      .brewpi-frame-wrap iframe { display: block; width: 100%; height: 320px; border: 1px solid var(--line); border-radius: 10px; background: #0d1a12; }
+      .radar-frame-wrap iframe { display: block; width: 100%; height: 340px; border: 1px solid var(--line); border-radius: 10px; background: #0d1a12; }
+      .morning-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+      .morning-links a { margin: 0; }
+      header .portal-addresses a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
       footer { margin-top: 24px; color: var(--muted); font-size: .85rem; }
       footer a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); }
-      @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } section { min-height: 0; } }
+      @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } section { min-height: 0; } .opencodex-workspace { grid-column: auto; } .mode-panel { grid-template-columns: 1fr; } .mode-switch { display: grid; } .brewpi-workspace { grid-column: auto; } }
     </style>
   </head>
   <body>
     <main>
       <header>
         <h1>Freyja Family Portal</h1>
-        <p>Private household services on the Tailscale network. Start with LibreChat for named agents; use the operations links for health and support.</p>
+        <p>Private household services. Each item includes LAN and Tailscale links for its service or associated backend; some services listen on Tailscale only.</p>
+        <p class="portal-addresses">Portal · <a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:9091/">LAN 10.1.10.78:9091</a> · <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:9091/">Tailscale 100.119.235.114:9091</a></p>
       </header>
       <div class="grid">
+        <section class="opencodex-workspace" aria-labelledby="opencodex-workspace-title">
+          <h2 id="opencodex-workspace-title">OpenCodex Workspace</h2>
+          <p>Choose what you want to do, then launch the right interface. You can change modes here at any time.</p>
+          <div class="mode-switch" role="tablist" aria-label="OpenCodex mode">
+            <button id="mode-chat" type="button" role="tab" aria-selected="true" aria-controls="opencodex-launch">Chat</button>
+            <button id="mode-code" type="button" role="tab" aria-selected="false" aria-controls="opencodex-launch">Code</button>
+          </div>
+          <div class="mode-panel">
+            <a id="opencodex-launch" class="mode-launch" target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3001/">
+              <strong id="opencodex-launch-title">Open Chat</strong>
+              <span id="opencodex-launch-description">Start a conversation in Open WebUI and select a local or OpenAI model.</span>
+            </a>
+            <a class="mode-logs" target="_blank" rel="noopener noreferrer" href="https://iris.tail3995b4.ts.net:8443/">
+              <strong>Usage &amp; Logs</strong>
+              <span>See successful requests, selected models, token usage, and routing decisions.</span>
+            </a>
+          </div>
+          <p id="opencodex-mode-hint" class="mode-hint">Chat · Open WebUI · choose vulcan-ollama/qwen3.8:27b for local or gpt-5.6-sol for cloud</p>
+        </section>
+        <section class="brewpi-workspace" id="brewpi-section" aria-labelledby="brewpi-title">
+          <h2 id="brewpi-title">BrewPi Fermentation</h2>
+          <p>Shown only while BrewPi senses an active brew. Temperature history is drawn live from the controller.</p>
+          <p class="brewpi-status" id="brewpi-status">Checking BrewPi…</p>
+          <svg class="brewpi-chart" id="brewpi-chart" role="img" aria-label="Fermentation temperature over time"></svg>
+          <div class="brewpi-frame-wrap" id="brewpi-frame-wrap" hidden>
+            <iframe id="brewpi-frame" src="about:blank" title="BrewPi Remix interface"></iframe>
+          </div>
+          <a id="brewpi-link" target="_blank" rel="noopener noreferrer" href="http://10.1.10.100/"><strong>Open BrewPi Remix</strong><span>Full controller interface · 10.1.10.100</span></a>
+        </section>
+        <section aria-labelledby="morning-start-title">
+          <h2 id="morning-start-title">Morning Start</h2>
+          <p>Quick launch pad for the daily routine.</p>
+          <div class="morning-links">
+            <a id="morning-radar" target="_blank" rel="noopener noreferrer" href="https://www.rainviewer.com/map.html"><strong>Weather Radar</strong><span>RainViewer live radar for Atlanta</span></a>
+            <a id="morning-ha" target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/"><strong>Home Assistant</strong><span>Home controls and status</span></a>
+            <a id="morning-brewpi" target="_blank" rel="noopener noreferrer" href="http://10.1.10.100/"><strong>BrewPi</strong><span>Fermentation controller</span></a>
+            <a id="morning-chat" target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3080/"><strong>LibreChat</strong><span>Morning briefing with the family agents</span></a>
+          </div>
+        </section>
+        <section aria-labelledby="radar-title">
+          <h2 id="radar-title">Weather Radar</h2>
+          <p>Latest RainViewer radar frame centered on Atlanta. Refreshes every 10 minutes.</p>
+          <div class="radar-frame-wrap">
+            <img id="radar-frame" alt="RainViewer radar frame for Atlanta" src="" style="display:block;width:100%;max-width:512px;border:1px solid var(--line);border-radius:10px;background:#0d1a12;" />
+          </div>
+          <p class="mode-hint" id="radar-hint">Loading radar…</p>
+        </section>
+        <section aria-labelledby="home-status-title">
+          <h2 id="home-status-title">Home Status</h2>
+          <p>Home Assistant requires sign-in, so live entity status is not embedded here. Use the links below.</p>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/"><strong>Home Assistant (Atlanta)</strong><span>Sign in to see live home status</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:8123/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/">Tailscale: 100.119.235.114</a></div>
+          </div>
+        </section>
         <section>
           <h2>Agents &amp; Chat</h2>
           <p>Canonical named-agent chat lives in LibreChat.</p>
-          <a href="http://100.119.235.114:3080/"><strong>LibreChat</strong><span>Freyja, Cloyd, Benedict, Agent 47, and JennaCide</span></a>
-          <a href="http://100.119.235.114:3001/"><strong>Open WebUI</strong><span>Compatibility model portal</span></a>
-          <a href="http://100.119.235.114:3210/"><strong>LobeHub</strong><span>Compatibility and evaluation portal</span></a>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3080/"><strong>LibreChat</strong><span>Freyja, Cloyd, Benedict, Agent 47, and JennaCide</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:3080/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3080/">Tailscale: 100.119.235.114</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3001/"><strong>Open WebUI</strong><span>Compatibility model portal</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:3001/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3001/">Tailscale: 100.119.235.114</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3210/"><strong>LobeHub</strong><span>Compatibility and evaluation portal</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:3210/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:3210/">Tailscale: 100.119.235.114</a></div>
+          </div>
+        </section>
+        <section>
+          <h2>Msty &amp; Nexus</h2>
+          <p>Agent workspace and model gateway.</p>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://msty.ai/go/"><strong>Msty Go</strong><span>Desktop and mobile agent workspace · Vulcan model provider</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.114:3939/v1/models">Provider LAN: 10.1.10.114:3939</a><a target="_blank" rel="noopener noreferrer" href="http://100.94.80.21:3939/v1/models">Provider Tailscale: 100.94.80.21:3939</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://nexus.msty.ai/app/"><strong>Msty Nexus</strong><span>Nexus web console · Vulcan gateway API</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.114:3939/v1/models">LAN: 10.1.10.114:3939</a><a target="_blank" rel="noopener noreferrer" href="http://100.94.80.21:3939/v1/models">Tailscale: 100.94.80.21:3939</a></div>
+          </div>
         </section>
         <section>
           <h2>Home &amp; Files</h2>
           <p>Household services currently verified on Atlas.</p>
-          <a href="http://100.119.235.114:8123/"><strong>Home Assistant</strong><span>Atlanta home controls and status</span></a>
-          <a href="http://100.119.235.114:8080/"><strong>Nextcloud</strong><span>Private files and sharing</span></a>
-          <a href="http://100.119.235.114:8777/"><strong>Paperless</strong><span>Household document archive</span></a>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/"><strong>Home Assistant</strong><span>Atlanta home controls and status</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:8123/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/">Tailscale: 100.119.235.114</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8080/"><strong>Nextcloud</strong><span>Private files and sharing</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:8080/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8080/">Tailscale: 100.119.235.114</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8777/"><strong>Paperless</strong><span>Household document archive</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:8777/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8777/">Tailscale: 100.119.235.114</a></div>
+          </div>
         </section>
         <section>
           <h2>Operations</h2>
-          <p>Read-only status and operator references.</p>
-          <a href="http://100.94.80.21:8512/docs"><strong>Freyja Director API</strong><span>Vulcan routing and channel-policy service</span></a>
-          <a href="http://100.115.228.56:8510/docs"><strong>Iris Core API</strong><span>Tool authority, MacAgent, and Apple bridge</span></a>
-          <a href="http://100.115.228.56:8000/agent-runs"><strong>Agent Smith Monitor</strong><span>Read-only job and runtime status</span></a>
+          <p>Service status, maintenance, and terminal access.</p>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://iris.tail3995b4.ts.net:8443/"><strong>OpenCodex</strong><span>Model gateway dashboard · Tailscale-only HTTPS</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://iris.tail3995b4.ts.net:8443/">Tailscale: iris.tail3995b4.ts.net:8443</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:7682/smith-code/"><strong>Code with Agent Smith</strong><span>Open Smith’s interactive coding session — ready to type · Tailscale-only listener</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:7682/smith-code/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:7682/smith-code/">Tailscale: 100.119.235.114</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:7681/terminal/"><strong>Atlas Terminal</strong><span>Independent Atlas shell for maintenance and recovery · Tailscale-only listener</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:7681/terminal/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:7681/terminal/">Tailscale: 100.119.235.114</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.94.80.21:8512/docs"><strong>Freyja Director API</strong><span>Vulcan routing and channel-policy service</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.114:8512/docs">LAN: 10.1.10.114</a><a target="_blank" rel="noopener noreferrer" href="http://100.94.80.21:8512/docs">Tailscale: 100.94.80.21</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:8510/docs"><strong>Iris Core API</strong><span>Tool authority, MacAgent, and Apple bridge · Tailscale-only listener</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.59:8510/docs">LAN: 10.1.10.59</a><a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:8510/docs">Tailscale: 100.115.228.56</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:4097/"><strong>Iris OpenCode</strong><span>Coding session server · Basic Auth sign-in required</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.59:4097/">LAN: 10.1.10.59</a><a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:4097/">Tailscale: 100.115.228.56</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:8000/agent-runs"><strong>Agent Smith Monitor</strong><span>Read-only job and runtime status</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.59:8000/agent-runs">LAN: 10.1.10.59</a><a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:8000/agent-runs">Tailscale: 100.115.228.56</a></div>
+          </div>
+        </section>
+        <section aria-labelledby="projects-title">
+          <h2 id="projects-title">Projects</h2>
+          <p>Games and tools built for the family.</p>
+          <a href="/coin-forge.html"><strong>Play Coin Forge</strong><span>Touch-friendly incremental clicker · 60 levels and 6 prestige layers</span></a>
         </section>
       </div>
-      <footer>Need help operating the system? Read the <a href="https://github.com/smokinjoev/freyja-os/blob/feature/cloyd-upstream-features/OPS_MANUAL.txt">Freyja Ops Manual</a>. Do not put passwords, tokens, or private data into chat.</footer>
+      <footer>Need help operating the system? Read the <a target="_blank" rel="noopener noreferrer" href="https://github.com/smokinjoev/freyja-os/blob/feature/cloyd-upstream-features/OPS_MANUAL.txt">Freyja Ops Manual</a>. Do not put passwords, tokens, or private data into chat.</footer>
     </main>
+    <script>
+      (function () {
+        var modes = {
+          chat: {
+            href: "http://100.119.235.114:3001/",
+            title: "Open Chat",
+            description: "Start a conversation in Open WebUI and select a local or OpenAI model.",
+            hint: "Chat · Open WebUI · choose vulcan-ollama/qwen3.8:27b for local or gpt-5.6-sol for cloud"
+          },
+          code: {
+            href: "http://100.115.228.56:4097/",
+            title: "Open Code",
+            description: "Start a coding task in OpenCode using the OpenCodex provider.",
+            hint: "Code · OpenCode · choose vulcan-ollama/qwen3-coder-next:q4_K_M for local or gpt-5.6-sol for cloud"
+          }
+        };
+        var launch = document.getElementById("opencodex-launch");
+        var title = document.getElementById("opencodex-launch-title");
+        var description = document.getElementById("opencodex-launch-description");
+        var hint = document.getElementById("opencodex-mode-hint");
+        var chat = document.getElementById("mode-chat");
+        var code = document.getElementById("mode-code");
+        function select(mode) {
+          var selected = modes[mode];
+          chat.setAttribute("aria-selected", mode === "chat" ? "true" : "false");
+          code.setAttribute("aria-selected", mode === "code" ? "true" : "false");
+          launch.href = selected.href;
+          title.textContent = selected.title;
+          description.textContent = selected.description;
+          hint.textContent = selected.hint;
+        }
+        chat.addEventListener("click", function () { select("chat"); });
+        code.addEventListener("click", function () { select("code"); });
+      }());
+      (function () {
+        var BREWPI = "http://10.1.10.100/";
+        var section = document.getElementById("brewpi-section");
+        var status = document.getElementById("brewpi-status");
+        var chart = document.getElementById("brewpi-chart");
+        var frameWrap = document.getElementById("brewpi-frame-wrap");
+        var frame = document.getElementById("brewpi-frame");
+        var link = document.getElementById("brewpi-link");
+        function post(path, body, ms) {
+          return new Promise(function (resolve, reject) {
+            var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+            var timer = setTimeout(function () { if (ctrl) ctrl.abort(); reject(new Error("timeout")); }, ms || 5000);
+            fetch(BREWPI + path, { method: "POST", body: body, signal: ctrl ? ctrl.signal : undefined })
+              .then(function (r) { clearTimeout(timer); return r.text(); })
+              .then(function (t) { resolve(t); }, function (e) { clearTimeout(timer); reject(e); });
+          });
+        }
+        function fmtTemp(v) { return (typeof v === "number") ? v.toFixed(1) + " °F" : String(v == null ? "?" : v); }
+        function drawChart(points) {
+          var temps = points.filter(function (p) { return typeof p.beer === "number"; }).map(function (p) { return p.beer; });
+          if (temps.length < 2) { chart.style.display = "none"; return; }
+          chart.style.display = "block";
+          var w = 800, h = 180, pad = 28;
+          var min = Math.min.apply(null, temps), max = Math.max.apply(null, temps);
+          if (max - min < 1) { max = min + 1; }
+          chart.setAttribute("viewBox", "0 0 " + w + " " + h);
+          var ns = "http://www.w3.org/2000/svg";
+          while (chart.firstChild) chart.removeChild(chart.firstChild);
+          function y(v) { return h - pad - ((v - min) / (max - min)) * (h - 2 * pad); }
+          var path = "";
+          temps.forEach(function (v, i) {
+            var x = pad + (i / (temps.length - 1)) * (w - 2 * pad);
+            path += (i === 0 ? "M" : "L") + x.toFixed(1) + " " + y(v).toFixed(1);
+          });
+          var el = document.createElementNS(ns, "path");
+          el.setAttribute("d", path);
+          el.setAttribute("fill", "none");
+          el.setAttribute("stroke", "#7ee2a8");
+          el.setAttribute("stroke-width", "2");
+          chart.appendChild(el);
+          var label = document.createElementNS(ns, "text");
+          label.setAttribute("x", pad); label.setAttribute("y", 16);
+          label.setAttribute("fill", "#9fd8b4"); label.setAttribute("font-size", "12");
+          label.textContent = "Beer temp " + fmtTemp(min) + " – " + fmtTemp(max) + " (" + temps.length + " points)";
+          chart.appendChild(label);
+        }
+        function showLive(text) {
+          section.classList.add("brewpi-live");
+          status.textContent = text;
+        }
+        function useFrameFallback() {
+          frameWrap.hidden = false;
+          frame.src = BREWPI;
+        }
+        function initBrewPi() {
+          var body = "messageType=getControlSettings&message=";
+          Promise.all([
+            post("socketmessage.php", body, 5000).catch(function () { return null; }),
+            post("socketmessage.php", "messageType=getControlVariables&message=", 5000).catch(function () { return null; })
+          ]).then(function (results) {
+            var settings = null, variables = null;
+            try { settings = results[0] ? JSON.parse(results[0]) : null; } catch (e) { settings = null; }
+            try { variables = results[1] ? JSON.parse(results[1]) : null; } catch (e) { variables = null; }
+            if (!settings) {
+              showLive("BrewPi API not reachable from this page (browser CORS block). Using embedded interface fallback below.");
+              useFrameFallback();
+              return;
+            }
+            var logging = String(settings.dataLogging || "");
+            var mode = String(settings.mode || "");
+            var active = logging === "active" || mode === "p" || mode === "f";
+            if (!active) {
+              return; /* Joe's rule: BrewPi not controlling → keep section hidden */
+            }
+            var beerSet = fmtTemp(settings.beerSet);
+            var fridgeSet = fmtTemp(settings.fridgeSet);
+            showLive("Controlling · mode " + mode + " · beer set " + beerSet + " · fridge set " + fridgeSet + " · logging " + logging);
+            useFrameFallback();
+            post("get_beer_data.php", "beername=", 6000).then(function (text) {
+              var data = JSON.parse(text);
+              if (data && data.rows) {
+                var points = data.rows.map(function (row) {
+                  var cells = row.c || [];
+                  return { beer: cells[1] && cells[1].v, fridge: cells[3] && cells[3].v };
+                });
+                drawChart(points);
+              }
+            }).catch(function () { chart.style.display = "none"; });
+          });
+        }
+        initBrewPi();
+        setInterval(initBrewPi, 120000);
+        var radarFrame = document.getElementById("radar-frame");
+        var radarHint = document.getElementById("radar-hint");
+        function loadRadar() {
+          fetch("https://api.rainviewer.com/public/weather-maps.json", { cache: "no-store" })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              var frames = (d.radar && d.radar.past) || [];
+              if (!frames.length) { radarHint.textContent = "No radar frames available."; return; }
+              var latest = frames[frames.length - 1];
+              var url = d.host + latest.path + "/256/6/33.75/-84.39/0/1_0.png";
+              radarFrame.src = url;
+              radarFrame.onload = function () {
+                radarHint.textContent = "Radar frame " + new Date(latest.time * 1000).toLocaleTimeString() + " · Atlanta center (33.75, -84.39)";
+              };
+              radarFrame.onerror = function () {
+                radarHint.textContent = "Radar tile failed to load.";
+              };
+            })
+            .catch(function () { radarHint.textContent = "RainViewer API unreachable."; });
+        }
+        loadRadar();
+        setInterval(loadRadar, 600000);
+      }());
+    </script>
   </body>
 </html>

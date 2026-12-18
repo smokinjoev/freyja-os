@@ -41,13 +41,13 @@ def test_signal_docs_do_not_route_to_mars_director() -> None:
     assert "<mars-tailscale-host>" not in signal_docs
 
 
-def test_readme_current_architecture_names_atlas_as_director() -> None:
+def test_readme_current_architecture_names_atlas_as_hermes_host() -> None:
     readme = _read("README.md")
     current_architecture = readme.split("## Current phase", 1)[0]
 
-    assert "- Atlas: Freyja Director" in current_architecture
+    assert "- Atlas: stock Hermes multi-profile gateway" in current_architecture
     assert "- Mars: Freyja Director" not in current_architecture
-    assert "not the authoritative Director host" in current_architecture
+    assert "not the\nactive family-agent runtime" in current_architecture
 
 
 def test_director_deployment_docs_include_rev2_advisory_and_provider_health() -> None:

@@ -1,5 +1,10 @@
 # Freyja Source Consolidation
 
+`main` is the reviewed release baseline for Freyja. The December 17 consolidation
+candidate is `codex/unify-freyja-20261217`; both hosts develop from it in
+`~/freyja-dev`. See [shared development](shared-development.md). This candidate
+has not been deployed: existing service directories retain their local overlays.
+
 `main` is the reviewed shared source for Freyja. The former
 `codex/freyja-consolidation` branch is a historical integration record; its
 reviewed slices were promoted to `main` individually. No host should treat an
@@ -10,8 +15,8 @@ unreviewed working tree as the shared baseline.
 | Host | Runtime source | State | Migration rule |
 | --- | --- | --- | --- |
 | Atlas | `/home/joe/freyja-os` | Canonical checkout, deployed through the Director and Signal compose projects | Update from reviewed `main`, rebuild affected services, and check health plus runtime-data mounts. |
-| Iris | `/Users/freyja/freyja-os-canonical-staging` | MacAgent, the iMessage runtime manifest, Director, OpenAI-compatible API, Cloyd/Smith workers, Core-MCP, and both Discord DM connectors run canonical staging | Keep the canonical staging checkout clean, validate authenticated MacAgent and Director health, require zero iMessage manifest drift plus a single managed connector, and check Core-MCP and both Discord workers after every service change. The former dirty checkout is retained only as a dated recovery archive. |
-| Vulcan | `/home/joe/freyja-os-consolidation` | Active Paralegal Director runs the clean canonical checkout | Update from reviewed `main` after focused and full-suite validation, then restart the systemd user service and check its health. The prior dirty Paralegal checkout is retained in a dated recovery location. |
+| Iris | `/Users/freyja/freyja-os-canonical-staging` | MacAgent, the iMessage runtime manifest, Director, OpenAI-compatible API, Cloyd/Smith workers, Core-MCP, and both Discord DM connectors run canonical staging | Treat this as a frozen deployment directory with preserved local edits; validate authenticated MacAgent and Director health, require zero iMessage manifest drift plus a single managed connector, and check Core-MCP and both Discord workers after every service change. The former dirty checkout is retained only as a dated recovery archive. |
+| Vulcan | `/home/joe/freyja-os-consolidation` | Active Paralegal Director runs this checkout with preserved local edits | Update from reviewed `main` after focused and full-suite validation, then restart the systemd user service and check its health. The prior dirty Paralegal checkout is retained in a dated recovery location. |
 
 ## Host-specific overlays
 

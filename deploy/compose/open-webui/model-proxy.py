@@ -9,6 +9,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 PRIMARY_BASE_URL = os.environ.get("PRIMARY_BASE_URL", "http://100.94.80.21:3939/v1").rstrip("/")
+QWEN4_BASE_URL = os.environ.get("QWEN4_BASE_URL", "http://100.94.80.21:11437/v1").rstrip("/")
+QWEN4_MODEL = "qwen4:35b-a3b-q4_K_M"
 PRIMARY_API_KEY = os.environ.get("PRIMARY_API_KEY", "not-needed")
 PRIMARY_API_KEY_FILE = os.environ.get("PRIMARY_API_KEY_FILE", "").strip()
 PRIMARY_OLLAMA_BASE_URL = os.environ.get("PRIMARY_OLLAMA_BASE_URL", "http://100.94.80.21:11434").rstrip("/")
@@ -93,6 +95,16 @@ VISION_MODELS = {
 }
 TEXT_MODEL = os.environ.get("TEXT_MODEL", "qwen3.8:27b").strip()
 TOOL_MODEL = os.environ.get("TOOL_MODEL", "qwen3.8:27b").strip()
+PRIMARY_TOOL_MODELS = {
+    model.strip()
+    for model in os.environ.get("PRIMARY_TOOL_MODELS", "smith-orchestrator").split(",")
+    if model.strip()
+}
+PRIMARY_NO_UNLOAD_MODELS = {
+    model.strip()
+    for model in os.environ.get("PRIMARY_NO_UNLOAD_MODELS", "smith-orchestrator").split(",")
+    if model.strip()
+}
 PRIMARY_MODEL_ALIASES = {
     source.strip(): target.strip()
     for item in os.environ.get(
@@ -102,7 +114,8 @@ PRIMARY_MODEL_ALIASES = {
         "qwen3:30b-a3b=external-ollama/qwen3:30b-a3b,"
         "qwen3-coder-next:q4_K_M=external-ollama/qwen3-coder-next:q4_K_M,"
         "gpt-oss:20b=external-ollama/gpt-oss:20b,"
-        "gpt-oss:120b=external-ollama/gpt-oss:120b",
+        "gpt-oss:120b=external-ollama/gpt-oss:120b,"
+        "smith-orchestrator=cliproxy/gpt-6.2-sol",
     ).split(",")
     if item.strip() and "=" in item
     for source, target in [item.split("=", 1)]
@@ -125,6 +138,7 @@ class Handler(BaseHTTPRequestHandler):
     def _proxy_models(self) -> None:
         models: dict[str, dict] = {}
         for base_url, api_key, allowed_models in (
+            (QWEN4_BASE_URL, "not-needed", {QWEN4_MODEL}),
             (PRIMARY_BASE_URL, PRIMARY_API_KEY, APPROVED_MODELS),
             (CODER_BASE_URL, CODER_API_KEY, CODER_MODELS),
             (FALLBACK_BASE_URL, FALLBACK_API_KEY, FALLBACK_MODELS),
@@ -170,9 +184,17 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         payload = self._request_payload(body) if self.command == "POST" else None
         requested_model = self._requested_model_from_payload(payload)
+        if self.command == "POST":
+            self.log_message(
+                "incoming model=%s stream=%s tools=%s",
+                requested_model,
+                payload.get("stream") if payload else None,
+                self._has_tools(payload) if payload else False,
+            )
         if self.command == "POST" and self.path.split("?", 1)[0] == "/v1/chat/completions":
             if (
-                requested_model not in APPROVED_MODELS
+                requested_model != QWEN4_MODEL
+                and requested_model not in APPROVED_MODELS
                 and requested_model not in CODER_MODELS
                 and requested_model not in FALLBACK_MODELS
                 and requested_model not in FREYJA5_AGENT_MODELS
@@ -184,7 +206,16 @@ class Handler(BaseHTTPRequestHandler):
                     json.dumps({"error": f"model is not approved for Open WebUI: {requested_model}"}).encode("utf-8"),
                 )
                 return
-            if requested_model in FREYJA5_AGENT_MODELS and self._has_tools(payload):
+            if requested_model == QWEN4_MODEL:
+                status, headers, response_body = self._upstream(
+                    QWEN4_BASE_URL, "not-needed", self.command,
+                    self.path.removeprefix("/v1"), body,
+                )
+                self.log_message("upstream model=%s status=%s", requested_model, status)
+                self._send(status, headers, response_body)
+                return
+            if requested_model in FREYJA5_AGENT_MODELS and requested_model != "agent/freyja-coder" and self._has_tools(payload):
+                # Preserve tool-call handling for general household agents.
                 payload["model"] = TOOL_MODEL
                 body = json.dumps(payload).encode("utf-8")
                 requested_model = TOOL_MODEL
@@ -251,6 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                     )
                     return
         for base_url, api_key, allowed_models in (
+            (QWEN4_BASE_URL, "not-needed", {QWEN4_MODEL}),
             (PRIMARY_BASE_URL, PRIMARY_API_KEY, APPROVED_MODELS),
             (CODER_BASE_URL, CODER_API_KEY, CODER_MODELS),
             (FALLBACK_BASE_URL, FALLBACK_API_KEY, FALLBACK_MODELS),
@@ -262,6 +294,22 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             upstream_body = self._body_with_model_alias(body, upstream_model) if upstream_model != requested_model else body
             status, headers, response_body = self._upstream(base_url, api_key, self.command, self.path.removeprefix("/v1"), upstream_body)
+            self.log_message(
+                "upstream model=%s status=%s content_type=%s",
+                upstream_model,
+                status,
+                headers.get("content-type", ""),
+            )
+            if (
+                status == 200
+                and self.path.split("?", 1)[0] == "/v1/chat/completions"
+                and not any(key.lower() == "content-type" for key in headers)
+            ):
+                headers["content-type"] = (
+                    "text/event-stream"
+                    if payload and payload.get("stream") is True
+                    else "application/json"
+                )
             if self.command == "POST" and self.path.split("?", 1)[0] == "/v1/chat/completions" and status == 200:
                 response_body = self._adapt_chat_completion_response(response_body)
                 guard_error = self._large_model_response_guard_error(response_body, requested_model)
@@ -315,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
         requested_model = self._requested_model_from_payload(payload)
         if payload is None:
             return requested_model
-        if self._has_tools(payload):
+        if self._has_tools(payload) and requested_model not in PRIMARY_TOOL_MODELS:
             return TOOL_MODEL
         if self._has_vision_input(payload):
             return next(iter(VISION_MODELS), requested_model)
@@ -430,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
         return any(isinstance(model, dict) and model.get("id") == model_id for model in payload.get("data", []))
 
     def _unload_other_primary_models(self, requested_model: str | None) -> None:
-        if not requested_model:
+        if not requested_model or requested_model == QWEN4_MODEL or requested_model in PRIMARY_NO_UNLOAD_MODELS:
             return
         compatible_models = self._expanded_model_names(COMPATIBLE_RESIDENT_MODELS)
         requested_models = self._expanded_model_names({requested_model})

@@ -37,11 +37,21 @@ def test_discovery_filters_catalog_by_authenticated_agent() -> None:
         assert names == {
             "status.check",
             "calendar.resolve_date",
+            "calendar.list_events",
+            "calendar.create_event",
+            "calendar.delete_event",
+            "home_assistant.read_state",
+            "home_assistant.list_states",
+            "opencode.start",
+            "opencode.run",
+            "opencode.stop",
+            "opencode.status",
+            "opencode.send",
+            "opencode.read",
             "memory.search",
             "memory.write",
             "memory.delete",
         }
-        assert "opencode.send" not in names
         assert profile()["agent_id"] == "benedict"
     finally:
         reset_current_agent(context)
@@ -87,7 +97,7 @@ async def test_dispatch_enforces_agent_policy_before_calling_backend() -> None:
         calls.append((name, arguments))
         return {"ok": True}
 
-    context = set_current_agent("jennacide")
+    context = set_current_agent("generic")
     try:
         denied = await dispatch_tool("opencode.send", {"prompt": "x"}, caller)
         allowed = await dispatch_tool("memory.search", {"query": "x"}, caller)
@@ -96,4 +106,4 @@ async def test_dispatch_enforces_agent_policy_before_calling_backend() -> None:
 
     assert denied["ok"] is False
     assert calls == [("memory.search", {"query": "x"})]
-    assert allowed["gateway"]["agent_id"] == "jennacide"
+    assert allowed["gateway"]["agent_id"] == "generic"

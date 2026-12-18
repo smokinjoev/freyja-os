@@ -2,20 +2,30 @@
 
 Freyja-OS is a locally controlled personal-agent platform.
 
+For development on either Iris or Vulcan, open `~/freyja-dev`. Both checkouts
+track the same shared Git branch. See [cross-machine development](docs/operations/shared-development.md)
+for sync commands and the separate, preserved runtime directories.
+
 ## Current architecture
 
-- Atlas: Freyja Director, control plane, policy authority, memory/identity state, and always-on connector services
-- Iris: Apple-native MacAgent host and always-hot 7B routing/reflex tier
-- Vulcan or another heavy inference node: optional complex `local_reasoning` provider through the private tailnet
-- Hera: household voice/avatar presence and development/experimental node
-- Mars: utility, fallback, monitoring, or test node; not the authoritative Director host
-- Raspberry Pi: future edge automation node
-- Additional computers: optional worker nodes
+- Atlas: stock Hermes multi-profile gateway, persistent agent memory, OpenWebUI,
+  LibreChat, Home Assistant, and isolated chat workspaces.
+- Vulcan: local model inference.
+- Iris: Apple Calendar, shared Core MCP tools, managed OpenCode, and canonical source.
+- OpenWebUI is the primary interface; LibreChat is the fallback. Hermes owns tool
+  selection, identity, conversation state, and persistent memory in both interfaces.
+- Five family agents: Freyja, Cloyd, Benedict, Agent 47, and JennaCide. Agent Smith
+  provides maintenance with independent terminal access. The Neo pilot is retired.
+
+See [the Hermes operating baseline](docs/HERMES_BASELINE.md) for current paths,
+recovery, backups, and acceptance evidence. Earlier Director/OpenClaw architecture
+descriptions below remain reference material for repository components, not the
+active family-agent runtime.
 
 ## Current phase
 
-Current phase: Identity Service on top of the Director, Router, Memory,
-Certification, Benchmark, Communications, and Family Calendar foundation.
+Current phase: finalize the working Hermes family architecture with verified tools,
+persistent memory, conversation continuity, and recoverable maintenance.
 
 Every pull request runs the full test suite on Python 3.11-3.13 plus repository
 hygiene checks that reject common credential signatures and tracked runtime
@@ -65,6 +75,20 @@ of becoming standalone apps. The first reference service is Family Calendar:
   explicit approval before execution.
 - Long-term preferences from memory can influence scheduling, but explicit user
   instructions remain higher priority.
+
+## Email and scheduled reminders
+
+The Gmail inbox monitor produces reminder candidates without modifying messages.
+Review or dismiss candidates through the owner's registered reminder tools; the
+Signal digest leaves undisplayed candidates pending for the next notification.
+Scheduled reminder creation, updates and cancellation require the configured
+inbox owner. Optional exact-message junk actions are disabled by default.
+
+Google Calendar is available through the opt-in live provider and
+`scripts/google-calendar-oauth-setup.py`; Apple and in-memory providers remain
+available. See [Director deployment](deploy/compose/director/README.md) for token
+storage and the `gmail-reminders` profile. Source consolidation does not enable
+these integrations or change any live account.
 
 ## Communications
 
