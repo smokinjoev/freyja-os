@@ -73,16 +73,10 @@ class Settings(BaseSettings):
     iris_router_model: str = "qwen2.5:7b"
     iris_router_timeout_seconds: float = 4.0
     iris_router_keep_alive: str = "-1"
-    # Iris is a bounded reflex classifier, not a general-purpose agent. Keep
-    # its context and output small so it stays responsive and never receives a
-    # tool catalog or long conversation transcript.
-    iris_router_max_prompt_chars: int = 2000
-    iris_router_max_output_tokens: int = 64
+    iris_router_max_prompt_chars: int = 12000
     iris_router_warm_enabled: bool = True
     iris_router_warm_interval_seconds: int = 600
-    iris_router_min_available_memory_mb: int = 6144
-
-    background_jobs_max_retained: int = 100
+    iris_router_min_available_memory_mb: int = 8192
 
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
