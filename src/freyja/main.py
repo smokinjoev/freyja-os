@@ -2,7 +2,6 @@ import hashlib
 import hmac
 import ipaddress
 import time
-import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -18,7 +17,6 @@ from freyja.agents.models import ApprovalStoreError, WritePilotResultWithApprova
 from freyja.agents.runtime import SmithRuntime
 from freyja.background_jobs import BackgroundJobManager
 from freyja.config import settings
-from freyja.fast_dispatch import FastDestination, classify_fast_destination
 from freyja.home_assistant_monitor import (
     start_home_assistant_inventory_monitor,
     stop_home_assistant_inventory_monitor,
@@ -386,12 +384,6 @@ class ChatRequest(BaseModel):
     model: str | None = None
 
 
-class FreyjaChatCompletionsRequest(BaseModel):
-    model: str = "freyja"
-    messages: list[dict[str, Any]]
-    stream: bool = False
-
-
 @app.post("/chat")
 async def chat(request: ChatRequest) -> dict[str, str]:
     response = await ollama.chat(prompt=request.prompt, model=request.model)
@@ -501,102 +493,6 @@ def _route_payload(result: Any, request: RouteRequest) -> dict[str, Any]:
     if request.include_trace:
         payload["trace"] = result.runtime_evidence.model_dump(mode="json")
     return payload
-
-
-def _openai_chat_response(content: str) -> dict[str, Any]:
-    return {
-        "id": f"chatcmpl-{uuid.uuid4().hex}",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": "freyja",
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": content},
-                "finish_reason": "stop",
-            }
-        ],
-        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-    }
-
-
-def _last_user_message(messages: list[dict[str, Any]]) -> str:
-    for message in reversed(messages):
-        if message.get("role") == "user" and isinstance(message.get("content"), str):
-            return str(message["content"]).strip()
-    return ""
-
-
-@app.get("/v1/models")
-async def freyja_models() -> dict[str, Any]:
-    return {"object": "list", "data": [{"id": "freyja", "object": "model", "owned_by": "freyja-os"}]}
-
-
-@app.post("/v1/chat/completions")
-async def freyja_chat_completions(
-    request: FreyjaChatCompletionsRequest,
-    raw_request: Request,
-) -> dict[str, Any]:
-    """Single-model OpenWebUI boundary with fixed, code-only dispatch."""
-    if request.model != "freyja":
-        raise HTTPException(status_code=400, detail="Only the 'freyja' model is available.")
-    if request.stream:
-        raise HTTPException(status_code=400, detail="Streaming is not supported by the Freyja 7 pilot.")
-    prompt = _last_user_message(request.messages)
-    if not prompt:
-        raise HTTPException(status_code=400, detail="A user message is required.")
-    try:
-        memory_principal = principal_from_headers(raw_request.headers)
-    except ValueError:
-        raise HTTPException(status_code=403, detail="Invalid memory principal.") from None
-    person_context = person_context_from_headers(raw_request.headers)
-    dispatch = classify_fast_destination(prompt)
-
-    if dispatch.destination == FastDestination.GREETING:
-        return _openai_chat_response("Hello. I'm here.")
-
-    if dispatch.destination == FastDestination.JOB_STATUS:
-        latest = await background_jobs.latest()
-        if latest is None:
-            return _openai_chat_response("Vulcan has no active or recent jobs.")
-        if latest.status == "completed" and latest.result:
-            content = str(latest.result.get("response") or "Vulcan finished the job.")
-            return _openai_chat_response(content)
-        return _openai_chat_response(f"Vulcan job {latest.job_id} is {latest.status}.")
-
-    route_request = RouteRequest(
-        prompt=prompt,
-        provider="auto" if dispatch.destination != FastDestination.VULCAN else "local_reasoning",
-        tools_required=dispatch.destination != FastDestination.VULCAN,
-    )
-
-    if dispatch.destination == FastDestination.VULCAN:
-        async def work() -> dict[str, Any]:
-            result = await router.execute(
-                route_request,
-                memory_principal=memory_principal,
-                person_context=person_context,
-            )
-            if not result.response:
-                raise RuntimeError(result.decision.public_error_message or "provider unavailable")
-            return _route_payload(result, route_request)
-
-        job = await background_jobs.submit(route_request.request_id, work)
-        return _openai_chat_response(
-            f"I sent that to Vulcan as job {job.job_id}. You can keep talking while it works."
-        )
-
-    result = await router.execute(
-        route_request,
-        memory_principal=memory_principal,
-        person_context=person_context,
-    )
-    if not result.response:
-        raise HTTPException(
-            status_code=503,
-            detail=result.decision.public_error_message or "The fast capability is unavailable.",
-        )
-    return _openai_chat_response(result.response)
 
 
 @app.post("/jobs", status_code=202)

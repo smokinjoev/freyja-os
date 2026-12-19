@@ -44,13 +44,6 @@ class BackgroundJobManager:
             job = self._jobs.get(job_id)
             return job.model_copy(deep=True) if job else None
 
-    async def latest(self) -> BackgroundJob | None:
-        async with self._lock:
-            if not self._jobs:
-                return None
-            job = next(reversed(self._jobs.values()))
-            return job.model_copy(deep=True)
-
     async def _run(self, job_id: str, work: Callable[[], Awaitable[dict]]) -> None:
         await self._update(job_id, status="running")
         try:

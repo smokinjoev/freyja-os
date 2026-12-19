@@ -83,7 +83,6 @@ class Settings(BaseSettings):
     iris_router_min_available_memory_mb: int = 6144
 
     background_jobs_max_retained: int = 100
-    freyja7_fixed_dispatch_enabled: bool = False
 
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"

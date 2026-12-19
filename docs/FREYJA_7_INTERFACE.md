@@ -3,30 +3,20 @@
 Freyja 7 keeps the conversational interface responsive by separating quick
 capabilities from slow reasoning.
 
-## Iris is not an agent or router
+## Iris is not an agent
 
 Iris keeps one quantized approximately 7B model resident. The model receives no
 tool catalog, does not run a planning loop, does not retrieve memory, and cannot
-authorize, execute, or select capabilities. The optional classifier remains a
-shadow measurement only and has no routing authority. Its prompt is capped at
-2,000 characters and its output at 64 tokens.
+authorize or execute capabilities. It produces only a small routing
+classification. Its prompt is capped at 2,000 characters and its output at 64
+tokens.
 
 Requests are handled in this order:
 
 1. Exact deterministic capabilities, including weather, common Home Assistant
    operations, calendar reads, and memory reads.
-2. A fixed greeting or job-status reflex where applicable.
-3. Heavy local inference on Vulcan for every unmatched request.
-
-There is no complexity score and no model-based provider selection in the
-Freyja 7 path.
-
-## OpenWebUI boundary
-
-The Director exposes one OpenAI-compatible model, `freyja`, at `/v1/models` and
-`/v1/chat/completions`. OpenWebUI should point its ordinary conversation path
-only at this endpoint. Specialist model entries may remain available to
-administrators but are not part of the household communication path.
+2. A bounded Iris reflex classification when deterministic code is uncertain.
+3. Heavy local inference on Vulcan for work that requires reasoning.
 
 ## Non-blocking heavy work
 
