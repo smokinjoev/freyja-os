@@ -474,8 +474,8 @@ class TestClassificationIntegration:
         assert not req.is_valid
         assert "outside" in req.error_message.lower()
 
-    def test_classify_xmas_this_year_as_outside_range(self):
-        req = classify_weather_request("What is the weather for Xmas this year in Aiken?")
+    def test_classify_xmas_next_year_as_outside_range(self):
+        req = classify_weather_request("What is the weather for Xmas next year in Aiken?")
         assert not req.is_valid
         assert req.request_type == WeatherRequestType.FORECAST
         assert req.target_date is not None
@@ -486,7 +486,7 @@ class TestClassificationIntegration:
         assert "outside" in req.error_message.lower()
 
     def test_xmas_without_location_does_not_become_location(self):
-        req = classify_weather_request("What is the weather for Xmas this year?")
+        req = classify_weather_request("What is the weather for Xmas next year?")
         assert not req.is_valid
         assert req.location == ""
         assert "outside" in req.error_message.lower()

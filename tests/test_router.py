@@ -567,7 +567,7 @@ async def test_weather_without_location_returns_deterministic_prompt(
     router: Router,
 ) -> None:
     req = RouteRequest(
-        prompt="What's the weather for Xmas this year?",
+        prompt="What's the weather for Xmas next year?",
         provider="auto",
         tools_required=True,
     )
@@ -585,7 +585,7 @@ async def test_weather_with_location_bypasses_model(
     router: Router,
 ) -> None:
     req = RouteRequest(
-        prompt="What's the weather for Xmas this year in Aiken, SC?",
+        prompt="What's the weather for Xmas next year in Aiken, SC?",
         provider="auto",
         tools_required=True,
     )

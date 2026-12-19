@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from freyja.config import settings
+from freyja.fast_dispatch import FastDestination, classify_fast_destination
 from freyja.memory import store as memory_store
 from freyja.memory.models import AppendMessageRequest, CreateConversationRequest, MemoryPrincipal
 from freyja.tools.models import ToolExecutionRequest
@@ -587,6 +588,30 @@ class Router:
         person_context: dict[str, str] | None = None,
     ) -> RoutingResult:
         started = time.monotonic()
+        fast_dispatch = classify_fast_destination(request.prompt)
+
+        if (
+            settings.freyja7_fixed_dispatch_enabled
+            and request.provider == "auto"
+            and fast_dispatch.destination == FastDestination.GREETING
+        ):
+            privacy = _classify_privacy(request.prompt, request.privacy)
+            decision = RoutingDecision(
+                request_id=request.request_id,
+                provider="deterministic",
+                model="",
+                reason=fast_dispatch.reason,
+                privacy_classification=privacy,
+            )
+            evidence = RuntimeEvidence.from_decision(decision)
+            self._record_connector_origin(evidence, memory_principal)
+            self._record_principal(evidence, memory_principal, person_context)
+            return self._routing_result(
+                decision=decision,
+                response="Hello. I'm here.",
+                evidence=evidence,
+                started=started,
+            )
         deterministic = self._deterministic_home_read_request(request)
         if deterministic is not None:
             privacy = _classify_privacy(request.prompt, request.privacy)
@@ -752,6 +777,9 @@ class Router:
                 evidence=evidence,
                 started=started,
             )
+
+        if settings.freyja7_fixed_dispatch_enabled and request.provider == "auto":
+            request = request.model_copy(update={"provider": "local_reasoning"})
 
         decision = await self.decide(request, spent_this_month=spent_this_month)
         decision.request_id = request.request_id
@@ -1243,7 +1271,10 @@ class Router:
             evidence.person = dict(person_context)
 
     def _deterministic_home_read_request(self, request: RouteRequest) -> dict[str, Any] | None:
-        if not request.tools_required:
+        if settings.freyja7_fixed_dispatch_enabled:
+            if classify_fast_destination(request.prompt).destination != FastDestination.HOME_READ:
+                return None
+        elif not request.tools_required:
             return None
         prompt = request.prompt.lower()
         if "light" not in prompt or "downstairs" not in prompt:
@@ -1255,7 +1286,10 @@ class Router:
         return {"area": "downstairs", "domain": "light", "entity_id": "light.downstairs"}
 
     def _deterministic_home_control_request(self, request: RouteRequest) -> dict[str, Any] | None:
-        if not request.tools_required:
+        if settings.freyja7_fixed_dispatch_enabled:
+            if classify_fast_destination(request.prompt).destination != FastDestination.HOME_CONTROL:
+                return None
+        elif not request.tools_required:
             return None
         prompt = request.prompt.lower()
         if "light" not in prompt or "downstairs" not in prompt:
@@ -1299,7 +1333,10 @@ class Router:
         return {}
 
     def _deterministic_calendar_read_request(self, request: RouteRequest) -> dict[str, Any] | None:
-        if not request.tools_required:
+        if settings.freyja7_fixed_dispatch_enabled:
+            if classify_fast_destination(request.prompt).destination != FastDestination.CALENDAR_TODAY:
+                return None
+        elif not request.tools_required:
             return None
         prompt = request.prompt.lower()
         if "today" not in prompt:
@@ -1311,7 +1348,10 @@ class Router:
         return {}
 
     def _deterministic_memory_read_request(self, request: RouteRequest) -> dict[str, Any] | None:
-        if not request.tools_required:
+        if settings.freyja7_fixed_dispatch_enabled:
+            if classify_fast_destination(request.prompt).destination != FastDestination.MEMORY_READ:
+                return None
+        elif not request.tools_required:
             return None
         if (request.task_type or "").lower() == "coding":
             return None
@@ -1324,6 +1364,11 @@ class Router:
 
     def _deterministic_weather_request(self, request: RouteRequest) -> dict[str, Any] | None:
         if request.provider != "auto":
+            return None
+        if (
+            settings.freyja7_fixed_dispatch_enabled
+            and classify_fast_destination(request.prompt).destination != FastDestination.WEATHER
+        ):
             return None
         prompt = request.prompt.lower()
         if "weather" not in prompt and "forecast" not in prompt:
