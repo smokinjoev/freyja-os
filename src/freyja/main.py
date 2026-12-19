@@ -78,6 +78,7 @@ from freyja.memory.principal import principal_from_headers
 from freyja.ollama_client import OllamaClient
 from freyja.openrouter_client import OpenRouterClient
 from freyja.open_webui_tools import open_webui_tools_router
+from freyja.voice_chat import basic_voice_response, is_basic_voice_prompt
 from freyja.router import RouteRequest, router
 from freyja.semantic_events import SemanticEventPermissionError, SemanticEventQuery, SemanticEventStore
 from freyja.terminal_smith import TerminalSmithConfig, TerminalSmithController
@@ -3637,6 +3638,24 @@ async def shortcut_message(request: ShortcutMessageRequest, raw_request: Request
     prompt = request.prompt.strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="Shortcut prompt is required.")
+
+    if is_basic_voice_prompt(prompt):
+        basic = await basic_voice_response(prompt)
+        if basic.get("ok"):
+            response = _voice_friendly_response(str(basic["response"]))
+            observability = basic.get("observability") or {}
+            return {
+                "response": response,
+                "spoken": response,
+                "conversation_id": f"shortcut-conv:{request.conversation_id.strip() or 'homepod'}",
+                "request_id": request.request_id or f"shortcut-{uuid.uuid4()}",
+                "provider": "ollama",
+                "model": basic.get("model"),
+                "lane": "basic_voice",
+                "latency_ms": observability.get("latency_ms"),
+                "prompt_tokens": observability.get("prompt_tokens"),
+                "generated_tokens": observability.get("generated_tokens"),
+            }
 
     conversation_id = f"shortcut-conv:{request.conversation_id.strip() or 'homepod'}"
     trace_id = request.request_id or f"shortcut-{uuid.uuid4()}"

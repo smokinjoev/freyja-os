@@ -43,3 +43,6 @@ backups/
 
 # Qwen session/configuration state
 .qwen/
+
+# Local Codex worktrees
+.codex-worktrees/

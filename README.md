@@ -2,6 +2,9 @@
 
 Freyja-OS is a locally controlled personal-agent platform.
 
+Current locked release: **Freyja 6.1.0**. See the
+[release record](docs/releases/freyja-6.1.0.md) for its scope and verification.
+
 ## Current architecture
 
 - Atlas: Freyja Director, control plane, policy authority, memory/identity state, and always-on connector services
