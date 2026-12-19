@@ -34,8 +34,9 @@ class IrisShadowResult(BaseModel):
     error: str | None = None
 
 
-IRIS_ROUTER_SYSTEM_PROMPT = """You are the Freyja-OS routing classifier running on Iris.
-Classify only. Do not answer the request and do not authorize tools.
+IRIS_ROUTER_SYSTEM_PROMPT = """You are the Freyja-OS reflex classifier running on Iris.
+Classify only. You are not an agent. Do not answer the request, plan steps,
+request or select tools, retrieve memory, or authorize anything.
 Return only one compact JSON object with exactly these required keys:
 tier, task, needs_tools, sensitivity, confidence, preferred_target, reason.
 tier: 0 deterministic, 1 tiny reflex, 2 routine Iris, 3 heavy local, 4 cloud.
@@ -43,7 +44,10 @@ sensitivity: public, routine, private, sensitive.
 preferred_target: deterministic, iris, local_heavy, isolated_worker, cloud.
 confidence must be a decimal from 0.0 to 1.0, for example 0.75.
 reason must be 3 to 8 words.
-When uncertain, route upward to the more capable tier; avoid under-routing.
+Use tier 0 for obvious deterministic requests such as weather, home state,
+calendar lookup, or an exact command. Use tier 1 only for greetings and tiny
+social reflexes. Route everything complex upward. When uncertain, route upward
+to the more capable tier; avoid under-routing.
 No markdown, prose, or extra keys. Director is final authority.
 """
 
@@ -140,7 +144,7 @@ class IrisRouterClient:
             "keep_alive": _ollama_keep_alive_value(),
             "options": {
                 "temperature": 0,
-                "num_predict": 100,
+                "num_predict": settings.iris_router_max_output_tokens,
             },
         }
 

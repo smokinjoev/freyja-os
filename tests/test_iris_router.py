@@ -92,7 +92,9 @@ async def test_recommend_parses_strict_route_json() -> None:
     assert payload["think"] is False
     assert payload["keep_alive"] == -1
     assert payload["format"] == "json"
-    assert payload["options"]["num_predict"] == 100
+    assert payload["options"]["num_predict"] == 64
+    assert "You are not an agent" in payload["messages"][0]["content"]
+    assert "request or select tools" in payload["messages"][0]["content"]
 
 
 async def test_recommend_rejects_invalid_model_output() -> None:

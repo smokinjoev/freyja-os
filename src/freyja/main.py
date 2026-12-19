@@ -15,6 +15,7 @@ from freyja.agents import AgentHierarchy, PersonName, household_agents
 from freyja.agents.approval_provider import PersistentApprovalProvider
 from freyja.agents.models import ApprovalStoreError, WritePilotResultWithApprovals
 from freyja.agents.runtime import SmithRuntime
+from freyja.background_jobs import BackgroundJobManager
 from freyja.config import settings
 from freyja.home_assistant_monitor import (
     start_home_assistant_inventory_monitor,
@@ -80,6 +81,7 @@ reasoning_ollama = OllamaClient(
 openrouter = OpenRouterClient()
 router.register_clients(ollama, openrouter)
 router.register_reasoning_client(reasoning_ollama)
+background_jobs = BackgroundJobManager(settings.background_jobs_max_retained)
 
 app.include_router(memory_router)
 app.include_router(tools_router)
@@ -477,6 +479,56 @@ async def route(request: RouteRequest, raw_request: Request) -> dict:
     if request.include_trace:
         response_payload["trace"] = result.runtime_evidence.model_dump(mode="json")
     return response_payload
+
+
+def _route_payload(result: Any, request: RouteRequest) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "provider": result.decision.provider,
+        "model": result.decision.model,
+        "response": result.response,
+        "reason": result.decision.reason,
+        "privacy_classification": result.decision.privacy_classification,
+        "request_id": result.decision.request_id,
+    }
+    if request.include_trace:
+        payload["trace"] = result.runtime_evidence.model_dump(mode="json")
+    return payload
+
+
+@app.post("/jobs", status_code=202)
+async def submit_job(request: RouteRequest, raw_request: Request) -> dict[str, Any]:
+    """Submit slow model work without blocking the conversational interface."""
+    try:
+        memory_principal = principal_from_headers(raw_request.headers)
+    except ValueError:
+        raise HTTPException(status_code=403, detail="Invalid memory principal.") from None
+    person_context = person_context_from_headers(raw_request.headers)
+
+    async def work() -> dict[str, Any]:
+        result = await router.execute(
+            request,
+            memory_principal=memory_principal,
+            person_context=person_context,
+        )
+        if not result.response:
+            raise RuntimeError(result.decision.public_error_message or "provider unavailable")
+        return _route_payload(result, request)
+
+    job = await background_jobs.submit(request.request_id, work)
+    return {
+        "job_id": job.job_id,
+        "request_id": job.request_id,
+        "status": job.status,
+        "message": "I sent that to the heavy model. You can keep going while it works.",
+    }
+
+
+@app.get("/jobs/{job_id}")
+async def get_job(job_id: str) -> dict[str, Any]:
+    job = await background_jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return job.model_dump(mode="json")
 
 
 class SmithDryRunRequest(BaseModel):
