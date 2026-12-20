@@ -1,60 +1,117 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Freyja Family Portal</title>
-    <style>
-      :root { color-scheme: dark; --bg: #101827; --panel: #192438; --line: #30405b; --text: #eff5ff; --muted: #aebcd1; --accent: #75b9ff; }
-      * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; font: 16px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--text); background: radial-gradient(circle at top, #203451 0, var(--bg) 52%); }
-      main { max-width: 1320px; margin: auto; padding: 40px 24px 56px; }
-      header { margin-bottom: 28px; }
-      h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.03em; }
-      header p { max-width: 720px; margin: 8px 0 0; color: var(--muted); }
-      .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-      section { min-height: 270px; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 18px 45px #050a1444; }
-      h2 { margin: 0 0 4px; font-size: 1.15rem; }
-      section > p { margin: 0 0 18px; color: var(--muted); font-size: .93rem; }
-      a { display: block; margin: 10px 0; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; background: #111b2b; transition: .15s ease; }
-      a:hover, a:focus-visible { border-color: var(--accent); background: #1c2c45; outline: none; transform: translateY(-1px); }
-      a strong { display: block; color: var(--accent); }
-      a span { display: block; margin-top: 2px; color: var(--muted); font-size: .82rem; }
-      footer { margin-top: 24px; color: var(--muted); font-size: .85rem; }
-      footer a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); }
-      @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } section { min-height: 0; } }
-    </style>
-  </head>
-  <body>
-    <main>
-      <header>
-        <h1>Freyja Family Portal</h1>
-        <p>Private household services on the Tailscale network. Start with LibreChat for named agents; use the operations links for health and support.</p>
-      </header>
-      <div class="grid">
-        <section>
-          <h2>Agents &amp; Chat</h2>
-          <p>Canonical named-agent chat lives in LibreChat.</p>
-          <a href="http://100.119.235.114:3080/"><strong>LibreChat</strong><span>Freyja, Cloyd, Benedict, Agent 47, and JennaCide</span></a>
-          <a href="http://100.119.235.114:3001/"><strong>Open WebUI</strong><span>Compatibility model portal</span></a>
-          <a href="http://100.119.235.114:3210/"><strong>LobeHub</strong><span>Compatibility and evaluation portal</span></a>
-        </section>
-        <section>
-          <h2>Home &amp; Files</h2>
-          <p>Household services currently verified on Atlas.</p>
-          <a href="http://100.119.235.114:8123/"><strong>Home Assistant</strong><span>Atlanta home controls and status</span></a>
-          <a href="http://100.119.235.114:8080/"><strong>Nextcloud</strong><span>Private files and sharing</span></a>
-          <a href="http://100.119.235.114:8777/"><strong>Paperless</strong><span>Household document archive</span></a>
-        </section>
-        <section>
-          <h2>Operations</h2>
-          <p>Read-only status and operator references.</p>
-          <a href="http://100.94.80.21:8512/docs"><strong>Freyja Director API</strong><span>Vulcan routing and channel-policy service</span></a>
-          <a href="http://100.115.228.56:8510/docs"><strong>Iris Core API</strong><span>Tool authority, MacAgent, and Apple bridge</span></a>
-          <a href="http://100.115.228.56:8000/agent-runs"><strong>Agent Smith Monitor</strong><span>Read-only job and runtime status</span></a>
-        </section>
-      </div>
-      <footer>Need help operating the system? Read the <a href="https://github.com/smokinjoev/freyja-os/blob/feature/cloyd-upstream-features/OPS_MANUAL.txt">Freyja Ops Manual</a>. Do not put passwords, tokens, or private data into chat.</footer>
-    </main>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111b30">
+<title>Freyja · Family Home</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#19263a;--line:#34445d;--text:#f2f6ff;--muted:#b5c3d8;--accent:#a9caff;--mint:#88dfc7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+a{color:var(--accent)}button,input{font:inherit}button,a{touch-action:manipulation}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+.shell{max-width:1440px;margin:auto;display:grid;grid-template-columns:245px minmax(0,1fr);min-height:100vh}
+aside{padding:28px 18px;border-right:1px solid var(--line);background:#131e30}
+.brand{display:flex;align-items:center;gap:12px;color:var(--text);text-decoration:none;margin:0 0 36px;padding:4px}
+.logo{width:43px;height:43px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(135deg,#a9caff,#88dfc7);color:#102036;font-size:25px;font-weight:750}
+.brand b{font-size:22px;letter-spacing:-.04em}.brand small{display:block;color:var(--muted);font-size:12px}
+nav{display:grid;gap:6px}.navlink{display:flex;align-items:center;gap:12px;padding:11px 13px;text-decoration:none;color:var(--muted);border-radius:11px;font-weight:550}
+.navlink[aria-current=page],.navlink:hover{background:#243653;color:var(--text)}.navlink[aria-current=page]{box-shadow:inset 3px 0 var(--accent)}
+.glyph{width:26px;text-align:center;font-size:21px;line-height:1}.aside-note{color:var(--muted);font-size:13px;margin:30px 12px}
+main{min-width:0;padding:32px clamp(20px,4vw,64px) 56px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:30px;flex-wrap:wrap}
+.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700;color:var(--mint)}
+.identity{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:6px 12px}
+.hero{padding:clamp(24px,4vw,48px);border:1px solid #3c5474;border-radius:24px;background:radial-gradient(ellipse at 95% 0%,#304d68,transparent 55%),linear-gradient(120deg,#1e304a,#182438);margin-bottom:28px}
+h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2.1rem,4.8vw,4rem);line-height:1.08;letter-spacing:-.055em;margin:10px 0 14px}h2{font-size:1.45rem;letter-spacing:-.025em;margin-bottom:8px}h3{font-size:1.13rem;margin-bottom:5px}
+p{color:var(--muted)}.hero p{max-width:620px;font-size:1.08rem;margin-bottom:20px}
+.primary{display:inline-block;background:var(--accent);color:#102036;padding:11px 19px;border-radius:11px;font-weight:700;text-decoration:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:15px;margin:15px 0 30px}
+.card{display:flex;flex-direction:column;align-items:flex-start;border:1px solid var(--line);background:var(--panel);border-radius:17px;padding:20px;text-decoration:none;color:var(--text);min-height:160px}
+a.card:hover{border-color:var(--accent);background:#20314a}.card .icon{font-size:25px;width:43px;height:43px;display:grid;place-items:center;border-radius:12px;background:#263a55;margin-bottom:14px}
+.card p{font-size:14px;margin:0 0 12px}.card .go{margin-top:auto;color:var(--accent);font-weight:650;font-size:14px}
+.search{display:flex;gap:10px;align-items:center;margin:0 0 25px}.search input{width:100%;background:#131e30;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 15px}
+.back{display:inline-block;margin-bottom:18px;text-decoration:none}.intro{max-width:720px}.notice{border:1px solid var(--line);background:var(--panel);padding:18px;border-radius:14px;margin-bottom:16px}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:18px;margin-top:30px}
+[hidden]{display:none!important}
+@media(max-width:760px){.shell{display:block}aside{padding:13px 16px 8px;border-right:0;border-bottom:1px solid var(--line)}.brand{margin:0 0 12px}.logo{width:36px;height:36px;font-size:20px}.brand b{font-size:19px}nav{display:flex;overflow-x:auto;gap:5px;padding-bottom:4px}.navlink{white-space:nowrap;padding:9px 10px;font-size:14px;gap:6px}.navlink[aria-current=page]{box-shadow:inset 0 -3px var(--accent)}.glyph{font-size:17px;width:19px}.aside-note{display:none}main{padding:20px 16px 40px}.top{margin-bottom:18px}.hero{border-radius:18px}.grid{gap:10px}.card{min-height:130px}}
+@media(prefers-reduced-motion:no-preference){a.card{transition:background .15s,border-color .15s}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside>
+<a class="brand" href="#home"><span class="logo" aria-hidden="true">F</span><span><b>Freyja</b><small>Family Home</small></span></a>
+<nav aria-label="Main navigation" id="navigation"></nav>
+<p class="aside-note">Your private family starting point.</p>
+</aside>
+<main>
+<div class="top"><span class="eyebrow">Family Home</span><span class="identity" id="identity">Private network</span></div>
+<div class="search"><input id="search" type="search" placeholder="Find a service…" aria-label="Find a service"></div>
+<div id="content" aria-live="polite"></div>
+<footer>Keep passwords and access codes private. Service sign-ins are managed by each service.</footer>
+</main>
+</div>
+<script>
+const sections = [
+ {id:'chat',name:'Talk to Freyja',icon:'✦',description:'Chat with Freyja and the household assistants.',items:[
+  {name:'Family chat',icon:'💬',description:'Open LibreChat to talk with Freyja and available assistants.',url:'http://100.119.235.114:3080/'}]},
+ {id:'home-controls',name:'Home',icon:'⌂',description:'View your home and its connected devices.',items:[
+  {name:'Home Assistant',icon:'🏠',description:'See home status and use your authorized device controls.',url:'http://100.119.235.114:8123/'}]},
+ {id:'files',name:'Files & documents',icon:'▤',description:'Find shared files and household paperwork.',items:[
+  {name:'Nextcloud',icon:'📁',description:'Open your private files and shared folders.',url:'http://100.119.235.114:8080/'},
+  {name:'Paperless',icon:'📄',description:'Search the household document archive.',url:'http://100.119.235.114:8777/'}]},
+ {id:'help',name:'Help',icon:'?',description:'Get connected and learn how to sign in.'},
+ {id:'admin',name:'Administration',icon:'⚙',description:'Operator tools for maintaining Freyja.',admin:true,items:[
+  {name:'Director API',icon:'⚙',description:'Routing and channel policy API documentation.',url:'http://100.94.80.21:8512/docs'},
+  {name:'Iris Core API',icon:'⚙',description:'Apple bridge and tool authority API documentation.',url:'http://100.115.228.56:8510/docs'},
+  {name:'Agent Smith Monitor',icon:'▤',description:'Review job and runtime status.',url:'http://100.115.228.56:8000/agent-runs'},
+  {name:'Open WebUI',icon:'◈',description:'Compatibility model portal.',url:'http://100.119.235.114:3001/'},
+  {name:'LobeHub',icon:'◈',description:'Compatibility and evaluation portal.',url:'http://100.119.235.114:3210/'}]}
+];
+let session = null;
+const content=document.getElementById('content'), nav=document.getElementById('navigation'), search=document.getElementById('search');
+function element(tag, cls, text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
+function link(cls,href,text){const a=element('a',cls,text);a.href=href;return a}
+function visible(){return sections.filter(s=>!s.admin||session?.role==='admin')}
+function card(title,icon,description,url,action,external=false){
+ const a=link('card',url);if(external){a.target='_blank';a.rel='noopener noreferrer'}
+ a.append(element('span','icon',icon),element('h3','',title),element('p','',description),element('span','go',action));return a;
+}
+function render(){
+ const query=search.value.trim().toLowerCase();
+ const id=location.hash.slice(1)||'home';
+ nav.replaceChildren();
+ for(const s of [{id:'home',name:'Start',icon:'⌂'},...visible()]){
+  const a=link('navlink','#'+s.id);a.append(element('span','glyph',s.icon),element('span','',s.name));if(id===s.id)a.setAttribute('aria-current','page');nav.append(a);
+ }
+ content.replaceChildren();
+ if(query){
+  content.append(element('h2','','Search results'));const grid=element('div','grid');
+  for(const s of visible())for(const i of s.items||[])if((s.name+' '+i.name+' '+i.description).toLowerCase().includes(query))grid.append(card(i.name,i.icon,i.description,i.url,'Open service ↗',true));
+  content.append(grid);if(!grid.children.length)content.append(element('p','','No matching services. Try chat, home, or files.'));return;
+ }
+ if(id==='home'){
+  const hero=element('div','hero');hero.append(element('span','eyebrow','Welcome'),element('h1','',session?.name?'Hello, '+session.name:'Your family space'),element('p','','Talk with Freyja, check your home, and find your files from one place.'),link('primary','#chat','Talk to Freyja'));content.append(hero,element('h2','','Explore your family tools'));
+  const grid=element('div','grid');for(const s of visible().filter(s=>!s.admin))grid.append(card(s.name,s.icon,s.description,'#'+s.id,'Explore →'));content.append(grid);return;
+ }
+ const s=visible().find(s=>s.id===id);
+ content.append(link('back','#home','← Back to start'));
+ if(!s){content.append(element('h2','','Page unavailable'),element('p','','Choose a section from the navigation.'));return}
+ content.append(element('h1','',s.name),element('p','intro',s.description));
+ if(s.id==='help'){
+  for(const [title,body] of [
+   ['Connect securely','Connect your device to the family Tailscale network. Use your own approved Tailscale account.'],
+   ['Sign in once on your device','The secure portal can recognize your Tailscale identity. Each linked service may ask you to sign in separately the first time. Use your device’s password manager where available.'],
+   ['Need access?','Ask the family administrator to approve your account. Never share passwords or one-time codes in chat.']
+  ]){const box=element('div','notice');box.append(element('h3','',title),element('p','',body));content.append(box)}return;
+ }
+ const grid=element('div','grid');for(const i of s.items||[])grid.append(card(i.name,i.icon,i.description,i.url,'Open service ↗',true));content.append(grid);
+}
+window.addEventListener('hashchange',()=>{search.value='';render();window.scrollTo(0,0)});
+search.addEventListener('input',render);render();
+fetch('./api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
+ if(!data||!data.name)return;session=data;document.getElementById('identity').textContent=data.name+' · Connected';render();
+}).catch(()=>{});
+</script>
+</body>
 </html>
