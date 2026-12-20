@@ -48,7 +48,7 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
 <div class="top"><span class="eyebrow">Family Home</span><span class="identity" id="identity">Private network</span></div>
 <div class="search"><input id="search" type="search" placeholder="Find a service…" aria-label="Find a service"></div>
 <div id="content" aria-live="polite"></div>
-<footer>Keep passwords and access codes private. Service sign-ins are managed by each service.</footer>
+<footer>Keep passwords and access codes private. Service sign-ins are managed by each service. <a href="#under-the-hood">Freyja under the hood</a></footer>
 </main>
 </div>
 <script>
@@ -61,7 +61,7 @@ const sections = [
   {name:'Nextcloud',icon:'📁',description:'Open your private files and shared folders.',url:'http://100.119.235.114:8080/'},
   {name:'Paperless',icon:'📄',description:'Search the household document archive.',url:'http://100.119.235.114:8777/'}]},
  {id:'help',name:'Help',icon:'?',description:'Get connected and learn how to sign in.'},
- {id:'admin',name:'Administration',icon:'⚙',description:'Operator tools for maintaining Freyja.',admin:true,items:[
+ {id:'under-the-hood',name:'Freyja under the hood',icon:'⚙',description:'Technical links, API documentation, and system monitoring.',secondary:true,items:[
   {name:'Director API',icon:'⚙',description:'Routing and channel policy API documentation.',url:'http://100.94.80.21:8512/docs'},
   {name:'Iris Core API',icon:'⚙',description:'Apple bridge and tool authority API documentation.',url:'http://100.115.228.56:8510/docs'},
   {name:'Agent Smith Monitor',icon:'▤',description:'Review job and runtime status.',url:'http://100.115.228.56:8000/agent-runs'},
@@ -72,7 +72,7 @@ let session = null;
 const content=document.getElementById('content'), nav=document.getElementById('navigation'), search=document.getElementById('search');
 function element(tag, cls, text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
 function link(cls,href,text){const a=element('a',cls,text);a.href=href;return a}
-function visible(){return sections.filter(s=>!s.admin||session?.role==='admin')}
+function visible(){return sections}
 function card(title,icon,description,url,action,external=false){
  const a=link('card',url);if(external){a.target='_blank';a.rel='noopener noreferrer'}
  a.append(element('span','icon',icon),element('h3','',title),element('p','',description),element('span','go',action));return a;
@@ -81,7 +81,7 @@ function render(){
  const query=search.value.trim().toLowerCase();
  const id=location.hash.slice(1)||'home';
  nav.replaceChildren();
- for(const s of [{id:'home',name:'Start',icon:'⌂'},...visible()]){
+ for(const s of [{id:'home',name:'Start',icon:'⌂'},...visible().filter(s=>!s.secondary)]){
   const a=link('navlink','#'+s.id);a.append(element('span','glyph',s.icon),element('span','',s.name));if(id===s.id)a.setAttribute('aria-current','page');nav.append(a);
  }
  content.replaceChildren();
@@ -92,7 +92,7 @@ function render(){
  }
  if(id==='home'){
   const hero=element('div','hero');hero.append(element('span','eyebrow','Welcome'),element('h1','',session?.name?'Hello, '+session.name:'Your family space'),element('p','','Talk with Freyja, check your home, and find your files from one place.'),link('primary','#chat','Talk to Freyja'));content.append(hero,element('h2','','Explore your family tools'));
-  const grid=element('div','grid');for(const s of visible().filter(s=>!s.admin))grid.append(card(s.name,s.icon,s.description,'#'+s.id,'Explore →'));content.append(grid);return;
+  const grid=element('div','grid');for(const s of visible().filter(s=>!s.secondary))grid.append(card(s.name,s.icon,s.description,'#'+s.id,'Explore →'));content.append(grid);return;
  }
  const s=visible().find(s=>s.id===id);
  content.append(link('back','#home','← Back to start'));
