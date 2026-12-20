@@ -1,6 +1,6 @@
 # Family Portal
 
-A responsive household landing page with Start, Talk to Freyja, Home, Files & documents, and Help. Administration appears only for an authenticated portal admin. Service links retain their own authorization and login requirements.
+A responsive household landing page with Start, Talk to Freyja, Home, Files & documents, and Help. A footer link opens Freyja under the hood, a secondary page for technical links available to signed-in family members. Service links retain their own authorization and login requirements.
 
 ## Private sign-in on Atlas
 
@@ -33,7 +33,7 @@ tailscale serve --bg --https=9443 http://127.0.0.1:9092
 tailscale serve status
 ```
 
-Use the HTTPS address printed by Serve. HTTPS must be enabled for the tailnet. Do not enable Funnel. Tailnet policy must permit each intended user to reach Atlas on 9443. Use Tailscale device sharing or appropriate tailnet membership and access rules as needed. Verify the admin sees Administration, a family member does not, and an unlisted account receives 403. Test each service from a family device and verify its own permissions.
+Use the HTTPS address printed by Serve. HTTPS must be enabled for the tailnet. Do not enable Funnel. Tailnet policy must permit each intended user to reach Atlas on 9443. Use Tailscale device sharing or appropriate tailnet membership and access rules as needed. Verify both approved roles can open the footer link, the technical links are absent from the home screen, and an unlisted account receives 403. Test each service from a family device and verify its own permissions.
 
 ## Keep the gateway running
 
@@ -58,4 +58,4 @@ tailscale serve --https=9443 off
 systemctl --user disable --now freyja-family-portal.service
 ```
 
-The original :9091 dashboard remains untouched. Direct links to the underlying services remain governed by their own network and application permissions. The portal's role display does not secure those services. Review their access rules before inviting family members. The existing service links use HTTP over the tailnet; prefer separately configured HTTPS endpoints before entering credentials on those services.
+The original :9091 dashboard remains untouched. Direct links to the underlying services remain governed by their own network and application permissions. The under-the-hood page is a navigation aid and does not secure those services. Review their access rules before inviting family members. The existing service links use HTTP over the tailnet; prefer separately configured HTTPS endpoints before entering credentials on those services.
