@@ -1,33 +1,61 @@
-# Family Dashboard Deployment
+# Family Portal
 
-`index.html` is the source-controlled Freyja Family Portal served at:
+A responsive household landing page with Start, Talk to Freyja, Home, Files & documents, and Help. Administration appears only for an authenticated portal admin. Service links retain their own authorization and login requirements.
 
-```text
-http://100.119.235.114:9091/
+## Private sign-in on Atlas
+
+The optional gateway uses Tailscale Serve's authenticated user header and a local allowlist. It listens only on 127.0.0.1. Each family member needs their own approved Tailscale identity and an authorized device. Tagged devices do not receive user identity headers. The portal has no password database and does not log identities. Local processes on Atlas can impersonate headers, so Atlas must be trusted.
+
+This does not sign people into LibreChat, Home Assistant, Nextcloud, or Paperless. Configure each service's supported login and roles separately. Use individual accounts and device password managers. For shared SSO, evaluate a supported OIDC provider for each service before changing its authentication. Never disable service authentication to obtain single sign-on.
+
+## Stage and test
+
+Copy this directory to `~/freyja-family-portal` on Atlas using an approved SSH session. Keep the existing :9091 portal until the new portal is verified. Create `~/freyja-family-portal/members.json` privately on Atlas, outside Git, using this structure with the actual Tailscale login names.
+
+```json
+{
+  "admin@example.com": {"name": "Family Admin", "role": "admin"},
+  "member@example.com": {"name": "Family Member", "role": "family"}
+}
 ```
 
-Atlas's `cloyd-dashboard-web` container bind-mounts the page from:
-
-```text
-/home/joe/cloyd-services/dashboard/index.html
+```sh
+chmod 600 ~/freyja-family-portal/members.json
+cd ~/freyja-family-portal
+python3 -m unittest -v
+python3 gateway.py --members members.json --port 9092
 ```
 
-## Safe update procedure
+In another approved Atlas session, inspect existing Serve configuration with `tailscale serve status`. If HTTPS port 9443 is unused, expose the loopback gateway privately.
 
-1. Edit and review this repository copy first.
-2. From a machine with approved Atlas SSH access, preserve the deployed file:
+```sh
+tailscale serve --bg --https=9443 http://127.0.0.1:9092
+tailscale serve status
+```
 
-   ```sh
-   cp /home/joe/cloyd-services/dashboard/index.html \
-      /home/joe/cloyd-services/dashboard/index.html.bak-before-portal-update
-   ```
+Use the HTTPS address printed by Serve. HTTPS must be enabled for the tailnet. Do not enable Funnel. Tailnet policy must permit each intended user to reach Atlas on 9443. Use Tailscale device sharing or appropriate tailnet membership and access rules as needed. Verify the admin sees Administration, a family member does not, and an unlisted account receives 403. Test each service from a family device and verify its own permissions.
 
-3. Copy the reviewed `index.html` to that bind-mount path.
-4. Verify the live page loads at `:9091` and every new link is reachable from
-   the Tailscale network.
-5. Commit the repository source and record material endpoint changes in
-   `OPS_MANUAL.txt`.
+## Keep the gateway running
 
-The portal should contain only verified browser-accessible services. Do not add
-password-copy buttons, control actions, stale Telegram links, file-share paths,
-or unverified endpoints.
+After the foreground test, stop it with Ctrl-C. Install the included user service and start it.
+
+```sh
+mkdir -p ~/.config/systemd/user
+cp ~/freyja-family-portal/freyja-family-portal.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now freyja-family-portal.service
+systemctl --user status freyja-family-portal.service
+```
+
+The user service runs under the Atlas account. If it must run without a login, check the host's user lingering configuration with the administrator. Changes to the private allowlist take effect after restarting the service.
+
+## Rollback
+
+Remove only the new Serve listener and stop the new service after checking its port is still the one dedicated to this portal.
+
+```sh
+tailscale serve --https=9443 off
+systemctl --user disable --now freyja-family-portal.service
+```
+
+The original :9091 dashboard remains untouched. Direct links to the underlying services remain governed by their own network and application permissions. The portal's role display does not secure those services. Review their access rules before inviting family members. The existing service links use HTTP over the tailnet; prefer separately configured HTTPS endpoints before entering credentials on those services.

@@ -1,0 +1,14 @@
+[Unit]
+Description=Freyja Family Portal gateway
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/freyja-family-portal
+ExecStart=/usr/bin/python3 %h/freyja-family-portal/gateway.py --members %h/freyja-family-portal/members.json --port 9092
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
