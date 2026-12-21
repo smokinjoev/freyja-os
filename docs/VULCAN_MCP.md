@@ -13,7 +13,7 @@ The model receives only three schemas:
 - `tools.call` invokes a discovered tool and preserves Director authorization and confirmation policy.
 - `tools.profile` reports catalog size, sources, and confirmation-gated tools.
 
-The live catalog is assembled from the Director registry plus Vulcan media and a bounded coding-status adapter. Catalog entries are cached for 30 seconds, but schemas are fetched only after a search. This prevents all underlying schemas from entering every model prompt.
+The live catalog is assembled from the Director registry plus Vulcan media, a bounded coding-status adapter, and scoped Atlas Home Memory. The validated catalog contains 73 capabilities (69 Director, two media, coding status, and Home Memory); it is not limited to the smoke-test examples. Catalog entries are cached for 30 seconds, but schemas are fetched only after a search. This prevents all underlying schemas from entering every model prompt.
 
 ## Service operation
 
@@ -55,6 +55,13 @@ The script exports the previous Cloyd model JSON to `~/freyja-os/backups/cloyd-v
 The gateway identifies calls as Cloyd/Joe and forwards them to the existing Director registry. It does not add a shell or bypass tool policy. Any catalog tool whose `confirmation_policy` is not `none` returns `approval_required` until `tools.call` is repeated with `confirmed=true`. Cloyd is instructed to set that flag only after explicit user confirmation.
 
 Generated images and music are returned as MCP image/audio content blocks. Apple Music playback remains a separate confirmation-gated MacAgent action.
+
+Open WebUI also retains its own per-call approval UI. The native validator can reproduce those clicks with `--approve-tools`; omitting that option intentionally leaves a pending approval:
+
+```bash
+python3 scripts/validate-openwebui-native-tool-loop.py \
+  "What is the current weather in Scranton, Pennsylvania?" --approve-tools
+```
 
 ## Rollback
 

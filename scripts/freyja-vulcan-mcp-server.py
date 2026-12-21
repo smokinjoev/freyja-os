@@ -33,8 +33,12 @@ gateway = VulcanToolGateway(
     GatewayConfig(
         director_url=os.environ.get("FREYJA_VULCAN_MCP_DIRECTOR_URL", "http://127.0.0.1:8512"),
         media_url=os.environ.get("FREYJA_VULCAN_MCP_MEDIA_URL", "http://100.94.80.21:8890"),
+        home_memory_url=os.environ.get(
+            "FREYJA_VULCAN_MCP_HOME_MEMORY_URL", "http://100.119.235.114:8500/freyja-home-memory"
+        ),
         director_token=os.environ.get("FREYJA_CONNECTOR_TOKEN", ""),
         media_token=os.environ.get("MEDIA_API_KEY", ""),
+        home_memory_token=os.environ.get("FREYJA_HOME_MEMORY_TOKEN", ""),
     )
 )
 

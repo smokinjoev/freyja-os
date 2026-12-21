@@ -48,8 +48,9 @@ _TOOL_NAME_ALIASES = {
     "apple_music_play": "apple_music_play_query",
     "memory.search": "memory_recall_shared",
     "memory_search": "memory_recall_shared",
-    "freyja_home_memory": "memory_recall_shared",
-    "cloyd_smith.status": "cloyd_smith_status",
+    "freyja_home_memory": "freyja_home_memory_search",
+    "mcp__vulcan__memory": "freyja_home_memory_search",
+    "mcp__vulcan__search_memories": "freyja_home_memory_search",
     "opencode.status": "opencode_status",
 }
 
@@ -58,8 +59,10 @@ _TOOL_NAME_ALIASES = {
 class GatewayConfig:
     director_url: str = "http://127.0.0.1:8512"
     media_url: str = "http://100.94.80.21:8890"
+    home_memory_url: str = "http://100.119.235.114:8500/freyja-home-memory"
     director_token: str = ""
     media_token: str = ""
+    home_memory_token: str = ""
     actor: str = "cloyd-gibbler"
     cache_seconds: float = 30.0
     timeout_seconds: float = 45.0
@@ -108,6 +111,27 @@ _VIRTUAL_TOOLS = (
         "confirmation_policy": "none",
         "tags": ["coding", "code", "job", "status", "cloyd", "smith", "queue"],
         "source": "vulcan-gateway",
+    },
+    {
+        "name": "freyja_home_memory_search",
+        "description": "Search Cloyd's existing scoped Freyja Home Memory, including Joe's memory and the Freyja/Cloyd architecture archive.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "scope": {
+                    "type": "string",
+                    "enum": ["personal:joe", "household", "project:freyja-os"],
+                    "default": "project:freyja-os",
+                },
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8},
+            },
+        },
+        "risk_level": "read_only",
+        "required_permission": "personal:memory.read",
+        "confirmation_policy": "none",
+        "tags": ["memory", "search", "freyja", "cloyd", "architecture", "archive", "raspberry-pi"],
+        "source": "atlas-home-memory",
     },
 )
 
@@ -221,7 +245,10 @@ class VulcanToolGateway:
         for prefix in ("freyja-vulcan_", "freyja_vulcan_"):
             if tool_name.startswith(prefix):
                 tool_name = tool_name.removeprefix(prefix)
-        tool_name = _TOOL_NAME_ALIASES.get(tool_name, tool_name)
+        if tool_name in {"cloyd_smith.status", "cloyd_smith_status"} and not arguments.get("job_id"):
+            tool_name = "coding_job_status"
+        else:
+            tool_name = _TOOL_NAME_ALIASES.get(tool_name, tool_name)
         if tool_name not in catalog:
             normalized = re.sub(r"[^a-z0-9]+", "_", tool_name.lower()).strip("_")
             exact_normalized = [name for name in catalog if name.lower() == normalized]
@@ -248,7 +275,46 @@ class VulcanToolGateway:
             return await self._call_media(tool_name, arguments)
         if tool_name == "coding_job_status":
             return await self._coding_job_status()
+        if tool_name == "freyja_home_memory_search":
+            return await self._home_memory_search(arguments)
         return await self._call_director(tool_name, arguments, confirmed=confirmed)
+
+    async def _home_memory_search(self, arguments: dict[str, Any]) -> list[types.ContentBlock]:
+        started = time.monotonic()
+        scope = str(arguments.get("scope") or "project:freyja-os")
+        if scope not in {"personal:joe", "household", "project:freyja-os"}:
+            return [_text(_failure("freyja_home_memory_search", "validation_error", "Unsupported memory scope.", started))]
+        params = {
+            "scope": scope,
+            "q": str(arguments.get("query") or ""),
+            "limit": max(1, min(int(arguments.get("limit", 8)), 20)),
+        }
+        headers = {
+            "x-freyja-client-type": "open-webui",
+            "x-freyja-client-subject": "agent:cloyd",
+            "x-freyja-account-owner": "joe",
+        }
+        if self.config.home_memory_token:
+            headers["x-api-key"] = self.config.home_memory_token
+        try:
+            async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
+                response = await client.get(
+                    f"{self.config.home_memory_url.rstrip('/')}/search", params=params, headers=headers
+                )
+                response.raise_for_status()
+                body = response.json()
+        except Exception as exc:  # noqa: BLE001
+            return [_text(_failure("freyja_home_memory_search", "backend_unavailable", f"Home Memory request failed: {type(exc).__name__}", started))]
+        records = body.get("records", []) if isinstance(body, dict) else []
+        return [_text({
+            "ok": True,
+            "tool": "freyja_home_memory_search",
+            "duration_ms": _elapsed(started),
+            "scope": scope,
+            "records": records,
+            "count": len(records),
+            "instruction": "STOP calling tools. Report these scoped memory results accurately; an empty list means no matching memory.",
+        })]
 
     async def _coding_job_status(self) -> list[types.ContentBlock]:
         started = time.monotonic()
@@ -268,11 +334,19 @@ class VulcanToolGateway:
             "diagnostics": (body.get("diagnostics") or [])[:5],
             "runs": (body.get("runs") or [])[:5],
         }
+        runtime = bounded.get("runtime") or {}
+        supervisor = bounded.get("supervisor") or {}
+        summary_parts = [f"Active coding jobs: {bounded.get('active_count') or 0}."]
+        if not runtime.get("ok", False):
+            summary_parts.append(f"Coding runtime unavailable: {runtime.get('error') or 'unknown error'}.")
+        if not supervisor.get("ok", False):
+            summary_parts.append(f"Supervisor unhealthy: {supervisor.get('error') or supervisor.get('status') or 'unknown error'}.")
         return [_text({
             "ok": True,
             "tool": "coding_job_status",
             "duration_ms": _elapsed(started),
             "output": bounded,
+            "summary": " ".join(summary_parts),
             "instruction": "STOP calling tools. Report this bounded status accurately now.",
         })]
 
@@ -370,7 +444,11 @@ def _intent_boost(query: str, name: str) -> int:
         ("cloyd_smith_status", ("job", "status"), ()),
         ("coding_job_status", ("job", "status"), ()),
         ("coding_job_status", ("coding", "status"), ()),
+        ("coding_job_status", ("cloyd", "smith", "status"), ()),
+        ("coding_job_status", ("cloyd", "smith", "job"), ()),
         ("memory_recall_shared", ("memory",), ("conversation",)),
+        ("freyja_home_memory_search", ("memory",), ("conversation",)),
+        ("freyja_home_memory_search", ("freyja", "architecture"), ()),
         ("recall_conversation", ("conversation",), ()),
     )
     score = 0

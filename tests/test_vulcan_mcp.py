@@ -89,3 +89,59 @@ async def test_common_weather_alias_defaults_to_current(monkeypatch) -> None:
         "arguments": {"location": "Boston", "request_type": "current"},
         "confirmed": False,
     }
+
+
+async def test_legacy_home_memory_name_routes_to_scoped_adapter(monkeypatch) -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = [{
+        "name": "freyja_home_memory_search",
+        "description": "Memory",
+        "input_schema": {"type": "object"},
+        "confirmation_policy": "none",
+        "source": "atlas-home-memory",
+    }]
+    gateway._catalog_at = float("inf")
+    captured = {}
+
+    async def fake_search(arguments):
+        captured.update(arguments)
+        return []
+
+    monkeypatch.setattr(gateway, "_home_memory_search", fake_search)
+    await gateway.call("mcp__vulcan__search_memories", {"query": "architecture"})
+
+    assert captured == {"query": "architecture"}
+
+
+async def test_repeated_discovery_is_stable_and_bounded() -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = [
+        {"name": f"tool_{index}", "description": "weather helper", "input_schema": {"type": "object"}, "source": "director"}
+        for index in range(35)
+    ]
+    gateway._catalog_at = float("inf")
+
+    first = await gateway.search("weather")
+    second = await gateway.search("weather")
+
+    assert first == second
+    assert first["catalog_count"] == 35
+    assert first["match_count"] == 3
+
+
+async def test_unreachable_backend_is_not_reported_as_success() -> None:
+    gateway = VulcanToolGateway(GatewayConfig(director_url="http://127.0.0.1:1", timeout_seconds=0.1))
+    gateway._catalog = [{
+        "name": "example_tool",
+        "description": "Example",
+        "input_schema": {"type": "object"},
+        "confirmation_policy": "none",
+        "source": "director",
+    }]
+    gateway._catalog_at = float("inf")
+
+    result = await gateway.call("example_tool", {})
+    payload = json.loads(result[0].text)
+
+    assert payload["ok"] is False
+    assert payload["error_code"] == "backend_unavailable"

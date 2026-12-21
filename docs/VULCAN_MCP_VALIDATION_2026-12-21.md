@@ -3,7 +3,7 @@
 ## Observed result
 
 - MCP initialized successfully through Atlas Open WebUI and advertised only `tools.search`, `tools.call`, and `tools.profile`.
-- Catalog health reported 72 capabilities: 69 current Director tools, two Vulcan media tools, and one bounded coding-status adapter.
+- Catalog health reported 73 capabilities: 69 current Director tools, two Vulcan media tools, one bounded coding-status adapter, and scoped Atlas Home Memory.
 - Cloyd/Qwen 4 selected the gateway for image generation, music generation, Apple Music, weather, coding status, and memory prompts. Ordinary chat returned a joke without a tool call.
 - Initial ordinary-chat prompt size fell from approximately 2,875 tokens with the old eight bundles to 1,853 tokens after the single-gateway cutover. Tool-request initial prompts were approximately 1,850–2,500 tokens depending on cache state and injected discovery text.
 
@@ -11,18 +11,20 @@
 
 | Case | Result | Observed latency |
 |---|---|---:|
-| Image generation | PNG content block, 568,646 bytes | 9.805 s |
-| Music generation | WAV content block, 188,204 bytes | 17.919 s |
-| Weather | Live Open-Meteo Boston response | 0.74–0.85 s backend |
-| Coding status | Bounded queue/runtime/diagnostic response | under 0.1 s backend |
-| Scoped memory | Director authorization passed and returned a scoped result | under 0.1 s backend |
-| Apple Music playback | Blocked with `approval_required` before MacAgent execution | under 0.1 s |
+| Image generation | Native Cloyd loop selected search/call and generated PNG | 25.321 s end to end |
+| Music generation | Native Cloyd loop selected search/call and generated WAV | 92.169 s end to end |
+| Weather | Native loop returned live Scranton Open-Meteo result | 19.997 s end to end |
+| Coding status | Correctly reported 0 jobs and both real backend failures | 27.491 s end to end |
+| Scoped memory | Correctly reported zero matching Home Memory records | 8.228 s end to end |
+| Apple Music playback | Discovered playback and asked for confirmation before execution | 4.390 s |
 | Missing tool | Explicit `tool_not_found`; no false backend execution claim | under 0.1 s |
-| Ordinary chat | Correct answer/joke; no tool call | 1.2–3.4 s model response |
+| Ordinary chat | Correct answer; no tool call | 1.408 s model response |
 
 Gateway process steady-state RSS was approximately 38–41 MiB during protocol tests, with `MemoryMax=256M` and zero service restarts. Media workers retain their existing serialized execution and 12 GiB service limit.
 
 Repeated discovery and weather calls succeeded. A stopped/unreachable backend is returned as `backend_unavailable` or `backend_error` with elapsed time; stale cached catalog data may still be searched for up to 30 seconds, but execution failures are not described as successes.
+
+The authoritative tests used Open WebUI's saved-chat streaming pipeline and approved pending calls through the same resolve endpoint as the UI. Each tool turn exposed only the three gateway schemas (`contextBreakdown.tools` was 324 tokens). Observed input totals were 1,853 tokens for ordinary chat and 2,262–2,696 for tested tool turns, with most prompt tokens served from cache. The earlier compatibility-loop harness is retained for diagnostics but is not used as evidence for final-answer accuracy.
 
 ## Model compatibility hardening
 
