@@ -1,0 +1,27 @@
+[Unit]
+Description=Freyja selective-discovery MCP gateway
+After=network-online.target freyja-local-media.service freyja-paralegal-director.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/joe/freyja-os
+EnvironmentFile=/home/joe/.config/freyja/vulcan-mcp.env
+EnvironmentFile=/home/joe/.config/freyja-media/service.env
+Environment=FREYJA_VULCAN_MCP_HOST=100.94.80.21
+Environment=FREYJA_VULCAN_MCP_PORT=8770
+Environment=FREYJA_VULCAN_MCP_DIRECTOR_URL=http://127.0.0.1:8512
+Environment=FREYJA_VULCAN_MCP_MEDIA_URL=http://100.94.80.21:8890
+ExecStart=/home/joe/freyja-os/.venv/bin/python /home/joe/freyja-os/scripts/freyja-vulcan-mcp-server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/joe/.cache
+UMask=0077
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import json
+
+import httpx
+
+from freyja.vulcan_mcp import GatewayConfig, VulcanToolGateway
+
+
+def _gateway(handler) -> VulcanToolGateway:
+    gateway = VulcanToolGateway(GatewayConfig(director_url="http://director", media_url="http://media"))
+    gateway._transport = handler
+    return gateway
+
+
+async def test_search_returns_relevant_tools_without_full_catalog(monkeypatch) -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = [
+        {"name": "get_weather", "description": "Live weather", "input_schema": {"type": "object"}, "tags": ["weather"], "source": "director"},
+        {"name": "apple_music_play_query", "description": "Play Apple Music", "input_schema": {"type": "object"}, "tags": ["apple", "music"], "source": "director"},
+        {"name": "repository_status", "description": "Git status", "input_schema": {"type": "object"}, "tags": ["coding"], "source": "director"},
+    ]
+    gateway._catalog_at = float("inf")
+
+    result = await gateway.search("what is the forecast", limit=2)
+
+    assert result["matches"][0]["name"] == "get_weather"
+    assert len(result["matches"]) <= 2
+
+
+async def test_approval_tool_is_blocked_before_backend_call() -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = [{
+        "name": "apple_music_play_query",
+        "description": "Play music",
+        "input_schema": {"type": "object"},
+        "confirmation_policy": "operator_approval_required",
+        "source": "director",
+    }]
+    gateway._catalog_at = float("inf")
+
+    result = await gateway.call("apple_music_play_query", {"query": "Bowie"})
+    payload = json.loads(result[0].text)
+
+    assert payload["error_code"] == "approval_required"
+    assert payload["approval_required"] is True
+
+
+async def test_missing_tool_is_reported_accurately() -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = []
+    gateway._catalog_at = float("inf")
+
+    async def fixed_catalog(*, refresh=False):
+        return []
+
+    gateway.catalog = fixed_catalog  # type: ignore[method-assign]
+    result = await gateway.call("not_real", {})
+    payload = json.loads(result[0].text)
+
+    assert payload == {
+        "ok": False,
+        "error": "Tool 'not_real' was not found. Search the catalog again.",
+        "error_code": "tool_not_found",
+    }
+
+
+async def test_common_weather_alias_defaults_to_current(monkeypatch) -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = [{
+        "name": "get_weather",
+        "description": "Weather",
+        "input_schema": {"type": "object"},
+        "confirmation_policy": "none",
+        "source": "director",
+    }]
+    gateway._catalog_at = float("inf")
+    captured = {}
+
+    async def fake_call(name, arguments, *, confirmed):
+        captured.update(name=name, arguments=arguments, confirmed=confirmed)
+        return []
+
+    monkeypatch.setattr(gateway, "_call_director", fake_call)
+    await gateway.call("weather", {"location": "Boston"})
+
+    assert captured == {
+        "name": "get_weather",
+        "arguments": {"location": "Boston", "request_type": "current"},
+        "confirmed": False,
+    }

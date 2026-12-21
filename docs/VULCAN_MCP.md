@@ -1,0 +1,66 @@
+# Freyja Vulcan MCP
+
+## Endpoint and purpose
+
+- Streamable HTTP MCP: `http://100.94.80.21:8770/mcp`
+- Health: `http://100.94.80.21:8770/healthz`
+- Network boundary: Tailscale address only; the service is not bound to LAN or public interfaces.
+- Authentication: bearer token in `/home/joe/.config/freyja/vulcan-mcp.env` (mode `0600`). Atlas has a private copy at `~/.freyja/vulcan-mcp-token`.
+
+The model receives only three schemas:
+
+- `tools.search` searches the complete current catalog and returns up to three relevant definitions by default.
+- `tools.call` invokes a discovered tool and preserves Director authorization and confirmation policy.
+- `tools.profile` reports catalog size, sources, and confirmation-gated tools.
+
+The live catalog is assembled from the Director registry plus Vulcan media and a bounded coding-status adapter. Catalog entries are cached for 30 seconds, but schemas are fetched only after a search. This prevents all underlying schemas from entering every model prompt.
+
+## Service operation
+
+```bash
+systemctl --user status freyja-vulcan-mcp.service --no-pager
+journalctl --user -u freyja-vulcan-mcp.service -n 100 --no-pager
+systemctl --user restart freyja-vulcan-mcp.service
+curl -fsS http://100.94.80.21:8770/healthz
+```
+
+The installed unit is sourced from `deploy/systemd/freyja-vulcan-mcp.service`. It reads the existing local-media credential rather than copying it into the repository. The service has a 256 MiB memory ceiling; media model memory remains owned by the existing serialized media worker.
+
+Live weather uses the existing Director/Open-Meteo implementation. It is enabled by the reversible drop-in:
+
+`~/.config/systemd/user/freyja-paralegal-director.service.d/20-vulcan-mcp-weather.conf`
+
+## Open WebUI configuration
+
+Atlas Open WebUI 0.14.1 has one MCP connector:
+
+- ID: `freyja-vulcan`
+- URL: `http://100.94.80.21:8770/mcp`
+- Type: `mcp`
+- Auth: bearer
+- Enabled with read access for Open WebUI users
+
+Cloyd (`agent/cloyd-gibbler`) has only `server:mcp:freyja-vulcan` in `meta.toolIds`; the obsolete `cloyd_media_defaults` filter is removed. Open WebUI tool search keeps `tools*` and `freyja-vulcan_tools*` loaded, so this three-schema gateway is not wrapped in a second deferred catalog.
+
+Reapply the model binding with:
+
+```bash
+python3 scripts/configure-openwebui-vulcan-mcp.py
+```
+
+The script exports the previous Cloyd model JSON to `~/freyja-os/backups/cloyd-vulcan-mcp-<timestamp>.json` before each update.
+
+## Permission behavior
+
+The gateway identifies calls as Cloyd/Joe and forwards them to the existing Director registry. It does not add a shell or bypass tool policy. Any catalog tool whose `confirmation_policy` is not `none` returns `approval_required` until `tools.call` is repeated with `confirmed=true`. Cloyd is instructed to set that flag only after explicit user confirmation.
+
+Generated images and music are returned as MCP image/audio content blocks. Apple Music playback remains a separate confirmation-gated MacAgent action.
+
+## Rollback
+
+1. On Atlas, restore the latest pre-change Cloyd JSON through the Open WebUI model update API, or use the model history in Workspace Models.
+2. Remove the `freyja-vulcan` connector from **Admin Settings → Connectors**.
+3. On Vulcan: `systemctl --user disable --now freyja-vulcan-mcp.service`.
+4. Remove the weather drop-in only if live weather should return to disabled, then daemon-reload and restart the Director.
+
+No existing Director, media, MacAgent, memory, or coding implementation is deleted by this deployment.
