@@ -35,6 +35,7 @@ Apple-native tools reuse the authenticated Iris MacAgent service through:
 `~/.config/systemd/user/freyja-paralegal-director.service.d/30-vulcan-mcp-macagent.conf`
 
 Its shared token is stored separately in `~/.config/freyja/macagent.env` with mode `0600`; the credential is not committed. Director authorization and each tool's existing confirmation policy still apply.
+The Director allows up to 35 seconds for MacAgent calls so the first macOS Automation consent dialog can be answered without producing a premature proxy timeout.
 
 ## Open WebUI configuration
 
