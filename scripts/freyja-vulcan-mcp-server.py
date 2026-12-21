@@ -13,20 +13,38 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from freyja.vulcan_mcp import GatewayConfig, VulcanToolGateway
+from freyja.vulcan_mcp import (
+    GatewayConfig,
+    GatewayIdentity,
+    VulcanToolGateway,
+    reset_request_identity,
+    set_request_identity,
+)
 
 
 class BearerAuthMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app: Starlette, token: str) -> None:
+    def __init__(self, app: Starlette, token: str, identities_json: str = "") -> None:
         super().__init__(app)
-        self.token = token
+        self.identities: dict[str, GatewayIdentity] = {}
+        if token:
+            self.identities[token] = GatewayIdentity(actor="cloyd-gibbler")
+        if identities_json:
+            for credential, value in json.loads(identities_json).items():
+                self.identities[credential] = GatewayIdentity(**value)
 
     async def dispatch(self, request: Request, call_next: Any) -> Any:
         if request.url.path == "/healthz":
             return await call_next(request)
-        if not self.token or request.headers.get("authorization", "") != f"Bearer {self.token}":
+        authorization = request.headers.get("authorization", "")
+        credential = authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else ""
+        identity = self.identities.get(credential)
+        if identity is None:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
-        return await call_next(request)
+        identity_token = set_request_identity(identity)
+        try:
+            return await call_next(request)
+        finally:
+            reset_request_identity(identity_token)
 
 
 gateway = VulcanToolGateway(
@@ -89,7 +107,11 @@ def app() -> Starlette:
             return JSONResponse({"ok": False, "service": "freyja-vulcan-mcp", "error": type(exc).__name__}, status_code=503)
 
     starlette.routes.append(Route("/healthz", healthz, methods=["GET"]))
-    starlette.add_middleware(BearerAuthMiddleware, token=os.environ.get("FREYJA_VULCAN_MCP_TOKEN", ""))
+    starlette.add_middleware(
+        BearerAuthMiddleware,
+        token=os.environ.get("FREYJA_VULCAN_MCP_TOKEN", ""),
+        identities_json=os.environ.get("FREYJA_VULCAN_MCP_IDENTITIES_JSON", ""),
+    )
     return starlette
 
 

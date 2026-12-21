@@ -4,7 +4,13 @@ import json
 
 import httpx
 
-from freyja.vulcan_mcp import GatewayConfig, VulcanToolGateway
+from freyja.vulcan_mcp import (
+    GatewayConfig,
+    GatewayIdentity,
+    VulcanToolGateway,
+    reset_request_identity,
+    set_request_identity,
+)
 
 
 def _gateway(handler) -> VulcanToolGateway:
@@ -158,3 +164,36 @@ async def test_unreachable_backend_is_not_reported_as_success() -> None:
 
     assert payload["ok"] is False
     assert payload["error_code"] == "backend_unavailable"
+
+
+async def test_authenticated_request_identity_reaches_director(monkeypatch) -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = [{
+        "name": "example_tool", "description": "Example", "input_schema": {"type": "object"},
+        "confirmation_policy": "none", "source": "director",
+    }]
+    gateway._catalog_at = float("inf")
+    captured = {}
+
+    class Response:
+        is_error = False
+        def json(self):
+            return {"output": {"ok": True}}
+
+    class Client:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): return None
+        async def post(self, *args, **kwargs):
+            captured.update(kwargs["json"])
+            return Response()
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: Client())
+    token = set_request_identity(GatewayIdentity("benedict", "beth", "family-member:beth"))
+    try:
+        await gateway.call("example_tool", {})
+    finally:
+        reset_request_identity(token)
+
+    assert captured["actor"] == "benedict"
+    assert captured["metadata"]["person"] == {"person_id": "beth"}
+    assert captured["metadata"]["memory_principal"]["client_subject"] == "family-member:beth"

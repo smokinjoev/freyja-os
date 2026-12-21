@@ -8,6 +8,7 @@ chat prompt small while retaining access to the complete Director catalog.
 from __future__ import annotations
 
 import base64
+import contextvars
 import json
 import re
 import time
@@ -67,6 +68,27 @@ class GatewayConfig:
     cache_seconds: float = 30.0
     timeout_seconds: float = 45.0
     generation_timeout_seconds: float = 920.0
+
+
+@dataclass(frozen=True)
+class GatewayIdentity:
+    actor: str
+    person_id: str = "joe"
+    memory_subject: str = "family-member:joe"
+
+
+_request_identity: contextvars.ContextVar[GatewayIdentity | None] = contextvars.ContextVar(
+    "freyja_vulcan_mcp_identity", default=None
+)
+
+
+def set_request_identity(identity: GatewayIdentity) -> contextvars.Token[GatewayIdentity | None]:
+    """Bind the authenticated MCP identity to the current async request."""
+    return _request_identity.set(identity)
+
+
+def reset_request_identity(token: contextvars.Token[GatewayIdentity | None]) -> None:
+    _request_identity.reset(token)
 
 
 _VIRTUAL_TOOLS = (
@@ -142,6 +164,9 @@ class VulcanToolGateway:
         self._catalog: list[dict[str, Any]] = []
         self._catalog_at = 0.0
 
+    def identity(self) -> GatewayIdentity:
+        return _request_identity.get() or GatewayIdentity(actor=self.config.actor)
+
     def _headers(self, token: str) -> dict[str, str]:
         return {"Authorization": f"Bearer {token}"} if token else {}
 
@@ -177,7 +202,7 @@ class VulcanToolGateway:
                 confirmations.append(str(tool["name"]))
         return {
             "ok": True,
-            "agent": self.config.actor,
+            "agent": self.identity().actor,
             "tool_count": len(tools),
             "by_source": by_source,
             "confirmation_required": confirmations,
@@ -281,6 +306,7 @@ class VulcanToolGateway:
 
     async def _home_memory_search(self, arguments: dict[str, Any]) -> list[types.ContentBlock]:
         started = time.monotonic()
+        identity = self.identity()
         scope = str(arguments.get("scope") or "project:freyja-os")
         if scope not in {"personal:joe", "household", "project:freyja-os"}:
             return [_text(_failure("freyja_home_memory_search", "validation_error", "Unsupported memory scope.", started))]
@@ -291,8 +317,8 @@ class VulcanToolGateway:
         }
         headers = {
             "x-freyja-client-type": "open-webui",
-            "x-freyja-client-subject": "agent:cloyd",
-            "x-freyja-account-owner": "joe",
+            "x-freyja-client-subject": f"agent:{identity.actor}",
+            "x-freyja-account-owner": identity.person_id,
         }
         if self.config.home_memory_token:
             headers["x-api-key"] = self.config.home_memory_token
@@ -351,19 +377,20 @@ class VulcanToolGateway:
         })]
 
     async def _call_director(self, tool_name: str, arguments: dict[str, Any], *, confirmed: bool) -> list[types.ContentBlock]:
+        identity = self.identity()
         metadata = {
-            "agent_id": self.config.actor,
-            "person": {"person_id": "joe"},
+            "agent_id": identity.actor,
+            "person": {"person_id": identity.person_id},
             "memory_principal": {
                 "client_type": "agent",
-                "client_subject": "family-member:joe",
-                "account_owner": "joe",
+                "client_subject": identity.memory_subject,
+                "account_owner": identity.person_id,
             },
             "director_authorized": True,
             "approval_granted": confirmed,
             "mcp_gateway": "vulcan",
         }
-        payload = {"arguments": arguments, "actor": self.config.actor, "metadata": metadata}
+        payload = {"arguments": arguments, "actor": identity.actor, "metadata": metadata}
         started = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
