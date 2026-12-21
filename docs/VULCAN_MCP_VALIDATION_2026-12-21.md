@@ -16,7 +16,7 @@
 | Weather | Native loop returned live Scranton Open-Meteo result | 19.997 s end to end |
 | Coding status | Correctly reported 0 jobs and both real backend failures | 27.491 s end to end |
 | Scoped memory | Correctly reported zero matching Home Memory records | 8.228 s end to end |
-| Apple Music playback | Discovered playback and asked for confirmation before execution | 4.390 s |
+| Apple Music playback | Confirmed generated library track returned `playing` on Iris | 6.942 s end to end |
 | Apple Music read | Authenticated Iris MacAgent returned `not_running` and empty track metadata | 6.000 s end to end |
 | Missing tool | Explicit `tool_not_found`; no false backend execution claim | under 0.1 s |
 | Ordinary chat | Correct answer; no tool call | 1.408 s model response |
@@ -33,6 +33,8 @@ The authoritative tests used Open WebUI's saved-chat streaming pipeline and appr
 
 Qwen 4 occasionally paraphrased a discovered canonical tool name (for example `weather_current`) or omitted the current-weather mode. The gateway resolves a bounded set of unambiguous aliases, defaults an otherwise valid weather request to `current`, and returns a compact successful output with an explicit stop instruction. It never guesses between ambiguous tools or supplies confirmation.
 
-Actual Apple Music playback was not performed during unattended validation. The required confirmation gate was verified; a user-confirmed live playback remains the final physical-action smoke test.
+After explicit user confirmation, MusicGen created a 15-second, 956,204-byte WAV named `Freyja Two Birds`. Iris imported it into its Music library, Cloyd selected `apple_music_play_query`, supplied `confirmed=true`, and MacAgent returned `player_state=playing` with track `Freyja Two Birds`. The controlled-write action took 1.205 seconds at the tool layer and 6.942 seconds end to end.
 
 The initial read-only Apple probe exposed `macagent disabled` on Vulcan's Director even though Iris was healthy. The deployment now reuses the existing authenticated Iris credential through a mode-`0600` environment file and a reversible Director drop-in. A repeated native Cloyd call then selected `apple_music_current_track` and succeeded; no playback was started.
+
+Iris's library was initially empty, so known commercial-title queries accurately returned no local-library match. The MacAgent playback contract now also accepts validated `https://music.apple.com` station URLs while rejecting other hosts. Its local-library path was proven with the generated clip above. The media API credential was rotated after validation and both media and gateway services were restarted successfully.
