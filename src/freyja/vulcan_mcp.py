@@ -433,6 +433,7 @@ def _terms(value: str) -> set[str]:
 
 def _intent_boost(query: str, name: str) -> int:
     """Favor the canonical tool when several catalog entries share keywords."""
+    query_terms = _terms(query)
     rules = (
         ("get_weather", ("weather",), ("event",)),
         ("get_weather", ("forecast",), ("event",)),
@@ -441,6 +442,8 @@ def _intent_boost(query: str, name: str) -> int:
         ("generate_image", ("generate", "image"), ()),
         ("generate_music", ("generate", "music"), ("apple", "play")),
         ("apple_music_play_query", ("apple", "music", "play"), ("generate",)),
+        ("apple_music_current_track", ("apple", "music", "current"), ("play", "start")),
+        ("apple_music_current_track", ("player", "state"), ("play", "start")),
         ("cloyd_smith_status", ("job", "status"), ()),
         ("coding_job_status", ("job", "status"), ()),
         ("coding_job_status", ("coding", "status"), ()),
@@ -453,7 +456,9 @@ def _intent_boost(query: str, name: str) -> int:
     )
     score = 0
     for target, required, excluded in rules:
-        if name == target and all(term in query for term in required) and not any(term in query for term in excluded):
+        if name == target and all(term in query_terms for term in required) and not any(
+            term in query_terms for term in excluded
+        ):
             score += 40
     return score
 

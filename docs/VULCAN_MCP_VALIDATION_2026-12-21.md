@@ -17,6 +17,7 @@
 | Coding status | Correctly reported 0 jobs and both real backend failures | 27.491 s end to end |
 | Scoped memory | Correctly reported zero matching Home Memory records | 8.228 s end to end |
 | Apple Music playback | Discovered playback and asked for confirmation before execution | 4.390 s |
+| Apple Music read | Authenticated Iris MacAgent returned `not_running` and empty track metadata | 6.000 s end to end |
 | Missing tool | Explicit `tool_not_found`; no false backend execution claim | under 0.1 s |
 | Ordinary chat | Correct answer; no tool call | 1.408 s model response |
 
@@ -33,3 +34,5 @@ The authoritative tests used Open WebUI's saved-chat streaming pipeline and appr
 Qwen 4 occasionally paraphrased a discovered canonical tool name (for example `weather_current`) or omitted the current-weather mode. The gateway resolves a bounded set of unambiguous aliases, defaults an otherwise valid weather request to `current`, and returns a compact successful output with an explicit stop instruction. It never guesses between ambiguous tools or supplies confirmation.
 
 Actual Apple Music playback was not performed during unattended validation. The required confirmation gate was verified; a user-confirmed live playback remains the final physical-action smoke test.
+
+The initial read-only Apple probe exposed `macagent disabled` on Vulcan's Director even though Iris was healthy. The deployment now reuses the existing authenticated Iris credential through a mode-`0600` environment file and a reversible Director drop-in. A repeated native Cloyd call then selected `apple_music_current_track` and succeeded; no playback was started.

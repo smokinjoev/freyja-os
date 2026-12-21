@@ -30,6 +30,12 @@ Live weather uses the existing Director/Open-Meteo implementation. It is enabled
 
 `~/.config/systemd/user/freyja-paralegal-director.service.d/20-vulcan-mcp-weather.conf`
 
+Apple-native tools reuse the authenticated Iris MacAgent service through:
+
+`~/.config/systemd/user/freyja-paralegal-director.service.d/30-vulcan-mcp-macagent.conf`
+
+Its shared token is stored separately in `~/.config/freyja/macagent.env` with mode `0600`; the credential is not committed. Director authorization and each tool's existing confirmation policy still apply.
+
 ## Open WebUI configuration
 
 Atlas Open WebUI 0.14.1 has one MCP connector:
@@ -68,6 +74,6 @@ python3 scripts/validate-openwebui-native-tool-loop.py \
 1. On Atlas, restore the latest pre-change Cloyd JSON through the Open WebUI model update API, or use the model history in Workspace Models.
 2. Remove the `freyja-vulcan` connector from **Admin Settings → Connectors**.
 3. On Vulcan: `systemctl --user disable --now freyja-vulcan-mcp.service`.
-4. Remove the weather drop-in only if live weather should return to disabled, then daemon-reload and restart the Director.
+4. Remove the weather and MacAgent drop-ins only if those integrations should return to disabled, then daemon-reload and restart the Director.
 
 No existing Director, media, MacAgent, memory, or coding implementation is deleted by this deployment.

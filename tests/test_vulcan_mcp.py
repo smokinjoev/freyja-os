@@ -28,6 +28,19 @@ async def test_search_returns_relevant_tools_without_full_catalog(monkeypatch) -
     assert len(result["matches"]) <= 2
 
 
+async def test_current_apple_music_query_prefers_read_only_status() -> None:
+    gateway = VulcanToolGateway()
+    gateway._catalog = [
+        {"name": "apple_music_play_query", "description": "Play Apple Music", "input_schema": {"type": "object"}, "tags": ["apple", "music"], "source": "director"},
+        {"name": "apple_music_current_track", "description": "Current Apple Music player state", "input_schema": {"type": "object"}, "tags": ["apple", "music", "read-only"], "source": "director"},
+    ]
+    gateway._catalog_at = float("inf")
+
+    result = await gateway.search("Apple Music current player state track")
+
+    assert result["matches"][0]["name"] == "apple_music_current_track"
+
+
 async def test_approval_tool_is_blocked_before_backend_call() -> None:
     gateway = VulcanToolGateway()
     gateway._catalog = [{
