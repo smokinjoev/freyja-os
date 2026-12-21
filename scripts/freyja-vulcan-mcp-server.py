@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from typing import Any
 
@@ -21,16 +22,28 @@ from freyja.vulcan_mcp import (
     set_request_identity,
 )
 
+log = logging.getLogger("freyja.vulcan_mcp.auth")
+
 
 class BearerAuthMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: Starlette, token: str, identities_json: str = "") -> None:
         super().__init__(app)
         self.identities: dict[str, GatewayIdentity] = {}
+        self.user_identities: dict[str, dict[str, GatewayIdentity]] = {}
         if token:
             self.identities[token] = GatewayIdentity(actor="cloyd-gibbler")
         if identities_json:
             for credential, value in json.loads(identities_json).items():
-                self.identities[credential] = GatewayIdentity(**value)
+                if "routes" in value:
+                    self.user_identities[credential] = {
+                        route: GatewayIdentity(**identity) for route, identity in value["routes"].items()
+                    }
+                elif "users" in value:
+                    self.user_identities[credential] = {
+                        user_id: GatewayIdentity(**identity) for user_id, identity in value["users"].items()
+                    }
+                else:
+                    self.identities[credential] = GatewayIdentity(**value)
 
     async def dispatch(self, request: Request, call_next: Any) -> Any:
         if request.url.path == "/healthz":
@@ -38,7 +51,18 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
         authorization = request.headers.get("authorization", "")
         credential = authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else ""
         identity = self.identities.get(credential)
+        if credential in self.user_identities:
+            routes = self.user_identities[credential]
+            user_id = request.headers.get("x-freyja-user-id", "")
+            model_id = request.headers.get("x-freyja-agent-id", "")
+            identity = routes.get(f"{user_id}|{model_id}") or routes.get(user_id)
         if identity is None:
+            log.warning(
+                "Rejected MCP credential (authorization_present=%s, credential_length=%d, user_route=%s)",
+                bool(authorization),
+                len(credential),
+                bool(request.headers.get("x-freyja-user-id")),
+            )
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         identity_token = set_request_identity(identity)
         try:

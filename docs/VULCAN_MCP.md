@@ -47,7 +47,36 @@ Atlas Open WebUI 0.14.1 has one MCP connector:
 - Auth: bearer
 - Enabled with read access for Open WebUI users
 
-Cloyd (`agent/cloyd-gibbler`) has only `server:mcp:freyja-vulcan` in `meta.toolIds`; the obsolete `cloyd_media_defaults` filter is removed. Open WebUI tool search keeps `tools*` and `freyja-vulcan_tools*` loaded, so this three-schema gateway is not wrapped in a second deferred catalog.
+Each configured family model has only `server:mcp:freyja-vulcan` in `meta.toolIds`; Cloyd's obsolete `cloyd_media_defaults` filter is removed. Open WebUI tool search keeps `tools*` and `freyja-vulcan_tools*` loaded, so this three-schema gateway is not wrapped in a second deferred catalog.
+
+## Multi-agent client configuration
+
+The Tailscale endpoint is `http://vulcan-1.tail3995b4.ts.net:8770/mcp`
+(`http://100.94.80.21:8770/mcp` is the equivalent direct Tailnet address).
+
+Open WebUI uses one visible connector, `freyja-vulcan`, on Freyja, Cloyd,
+Benedict, Agent 47, and JennaCide. The connector forwards the authenticated
+`{{USER_ID}}` and selected `{{MODEL_ID}}` in custom headers. The gateway accepts
+those headers only with the Open WebUI-specific bearer credential and maps the
+pair to a server-side agent/person identity. This keeps one visible Freyja model
+while separating Joe and Beth at the gateway.
+
+LibreChat defines identity-specific Streamable HTTP servers and pins exactly one
+server in each `modelSpecs` entry. Use LibreChat's `apiKey` configuration with
+`source: admin` and `authorization_type: bearer`; a plain static `headers` entry
+is not applied during startup inspection in the deployed LibreChat version.
+Allow `vulcan-1.tail3995b4.ts.net` under `mcpSettings.allowedDomains`.
+
+Credentials live outside Git in mode-0600 files. On Vulcan they are in
+`~/.config/freyja/vulcan-mcp-identities.env` and
+`~/.config/freyja/vulcan-mcp-client-tokens.json`. Atlas has the client-token
+copy at `~/.freyja/vulcan-mcp-client-tokens.json`; LibreChat's active YAML and
+environment file are also mode 0600.
+
+Rollback exports are written before platform changes. The Open WebUI export for
+this rollout is under `backups/openwebui-mcp-per-user-20261221T232030Z` on
+Atlas. LibreChat has timestamped `librechat.yaml.pre-vulcan-per-user-*` and
+`.env.pre-vulcan-per-user-*` copies in `/home/joe/librechat`.
 
 Reapply the model binding with:
 
