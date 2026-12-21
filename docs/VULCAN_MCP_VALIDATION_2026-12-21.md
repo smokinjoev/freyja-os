@@ -24,6 +24,8 @@ Gateway process steady-state RSS was approximately 38–41 MiB during protocol t
 
 Repeated discovery and weather calls succeeded. A stopped/unreachable backend is returned as `backend_unavailable` or `backend_error` with elapsed time; stale cached catalog data may still be searched for up to 30 seconds, but execution failures are not described as successes.
 
+An exhaustive exact-name discovery audit queried every live catalog entry: all 73 tools were returned as the first match for their canonical name. A second native Scranton weather request independently repeated the correct search/call sequence in 7.010 seconds. A native request for a nonexistent quantum-teleporter capability searched once, made no execution call, and accurately reported that no such tool exists in 6.527 seconds.
+
 The authoritative tests used Open WebUI's saved-chat streaming pipeline and approved pending calls through the same resolve endpoint as the UI. Each tool turn exposed only the three gateway schemas (`contextBreakdown.tools` was 324 tokens). Observed input totals were 1,853 tokens for ordinary chat and 2,262–2,696 for tested tool turns, with most prompt tokens served from cache. The earlier compatibility-loop harness is retained for diagnostics but is not used as evidence for final-answer accuracy.
 
 ## Model compatibility hardening
