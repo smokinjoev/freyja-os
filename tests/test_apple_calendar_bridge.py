@@ -33,6 +33,15 @@ def test_native_helper_uses_json_stdin_and_does_not_request_permission_by_defaul
     assert json.loads(seen["kwargs"]["input"]) == {"start": "a", "end": "b"}
 
 
+def test_native_helper_keeps_failure_output_private(monkeypatch, tmp_path) -> None:
+    helper = tmp_path / "helper.swift"
+    helper.touch()
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs:
+                        subprocess.CompletedProcess(args, 1, stdout="", stderr="private calendar title"))
+    with pytest.raises(RuntimeError, match="^EventKit operation failed$"):
+        run_eventkit("list", helper_path=helper)
+
+
 def test_native_helper_uses_configured_executable(monkeypatch, tmp_path) -> None:
     helper = tmp_path / "apple-eventkit"
     helper.write_text("binary")

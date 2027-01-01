@@ -37,8 +37,7 @@ def run_eventkit(
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError("Apple Calendar helper could not be run") from exc
     if result.returncode != 0:
-        detail = result.stderr.strip() or "EventKit operation failed"
-        raise RuntimeError(detail)
+        raise RuntimeError("EventKit operation failed")
     try:
         payload = json.loads(result.stdout)
     except json.JSONDecodeError as exc:

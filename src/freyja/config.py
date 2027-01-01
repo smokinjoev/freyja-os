@@ -117,6 +117,14 @@ class Settings(BaseSettings):
     memory_recall_include_in_cloud: bool = False
 
     identity_provider: str = "seeded"
+    road_mode_enabled: bool = False
+    road_mode_token_path: str = str(_default_state_dir() / "road-mode.token")
+    road_mode_tailscale_only: bool = True
+    road_mode_database_path: str = str(_default_state_dir() / "road-mode.sqlite3")
+    road_mode_max_queued_jobs: int = 100
+    road_mode_batch_enabled: bool = False
+    road_mode_allowed_origins: str = ""
+
     identity_database_path: str = str(_default_state_dir() / "identity.sqlite3")
     identity_seed_fallback: bool = True
 

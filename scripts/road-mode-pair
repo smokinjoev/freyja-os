@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Issue a short-lived one-time Road Mode pairing code on Iris."""
+
+from freyja.config import settings
+from freyja.road_mode.store import RoadModeStore
+
+
+def main() -> None:
+    if not settings.road_mode_enabled:
+        raise SystemExit("Road Mode is not enabled.")
+    code = RoadModeStore().create_pairing_code()
+    print(code)
+
+
+if __name__ == "__main__":
+    main()
