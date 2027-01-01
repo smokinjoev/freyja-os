@@ -49,6 +49,8 @@
       .opencodex-workspace { grid-column: 1 / -1; border-color: #b7d5c8; background: linear-gradient(135deg, #f0f8f4 0%, #fff 72%); }
       .settings-panel { grid-column: 1 / -1; border-color: #d7cba9; background: linear-gradient(135deg, #fffaf0, #fff); }
       .settings-panel[hidden] { display: none; }
+      .weather-map { grid-column: 1 / -1; border-color: #b7d5c8; background: linear-gradient(135deg, #f0f8f4 0%, #fff 72%); }
+      .weather-map iframe { display: block; width: 100%; height: 560px; min-height: 500px; border: 0; border-radius: 16px; background: #eaf4ef; }
       .settings-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
       .settings-group { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
       .settings-group h3 { margin: 0 0 8px; font-size: .95rem; }
@@ -68,7 +70,8 @@
       footer a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); }
       @media (max-width: 900px) { .hero { grid-template-columns: 1fr; padding: 40px 32px; } .hero-note { display: none; } .grid { grid-template-columns: 1fr; } .opencodex-workspace, .settings-panel { grid-column: auto; } .settings-links { grid-template-columns: 1fr; } .mode-panel { grid-template-columns: 1fr; } .mode-switch { display: grid; } }
       @media (max-width: 620px) { main { padding: 12px 14px 44px; } .topbar { min-height: 64px; } .topnav a:not(:last-child) { display: none; } .hero { padding: 34px 22px; border-radius: 22px; } h1 { font-size: clamp(2.35rem, 13vw, 3.5rem); } section { padding: 22px; border-radius: 18px; } .mode-switch { width: 100%; } .mode-switch button { min-width: 0; } }
-    </style>
+    #pixal3d-link[hidden]{display:none}
+</style>
   </head>
   <body>
     <main>
@@ -105,6 +108,16 @@
         <p class="portal-addresses">Secure family entrance · <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9445/">VPN</a></p>
       </header>
       <div class="grid">
+        <section class="weather-map" aria-labelledby="weather-map-title">
+          <h2 id="weather-map-title">Regional Weather</h2>
+          <p>Live wind and weather across metro Atlanta.</p>
+          <iframe
+            title="Metro Atlanta weather map"
+            src="https://embed.windy.com/embed2.html?lat=33.75&lon=-84.39&zoom=8&level=surface&overlay=wind&product=ecmwf&menu=&message=&marker=&calendar=&pressure=&type=map&location=coordinates&detail=&metricWind=mph&metricTemp=%C2%B0F&radarRange=-1"
+            loading="lazy"
+            allowfullscreen
+            referrerpolicy="no-referrer-when-downgrade"></iframe>
+        </section>
         <section class="opencodex-workspace" aria-labelledby="opencodex-workspace-title">
           <h2 id="opencodex-workspace-title">Quick Chat &amp; Quick Code</h2>
           <p>Choose what you want to do, then launch the right interface. You can change modes here at any time.</p>
@@ -201,6 +214,7 @@
           <h2 id="projects-title">Games &amp; Projects</h2>
           <p>Games and tools built for the family.</p>
           <a href="https://atlas.tail3995b4.ts.net:9454/" target="_blank" rel="noopener noreferrer"><strong>AI Creative Studio</strong><span>Create images, video, and audio in ComfyUI on Vulcan · protected by Verant Family sign-in</span></a>
+          <a id="pixal3d-link" hidden target="_blank" rel="noopener noreferrer"><strong>Pixal3D · AssetFurnace</strong><span>Picture-to-3D studio on Vulcan · browser ready; 3D generation awaiting ROCm and model setup · Tailscale required</span></a>
           <a href="/coin-forge.html" target="_blank" rel="noopener noreferrer"><strong>Play Coin Forge</strong><span>Touch-friendly incremental clicker · 60 levels and 6 prestige layers</span></a>
           <a href="/derivative-clicker-3.html?v=3" target="_blank" rel="noopener noreferrer"><strong>Derivative Clicker 3</strong><span>8 derivative layers + parallel integral points · by Freyja</span></a>
           <a href="/coin-forge-v2.html" target="_blank" rel="noopener noreferrer"><strong>Play Coin Forge II (v2 — Smith build)</strong><span>No levels · exponential notation · 6 cross-coupled parallel systems (forge, taps, drills, alchemy, transmutation, prestige) · prestige that bites (×1.15/ingot, milestone methods at 10 &amp; 50) · bought upgrades vanish</span></a>
@@ -226,6 +240,18 @@
       <footer>Need help operating the system? Read the <a target="_blank" rel="noopener noreferrer" href="https://github.com/smokinjoev/freyja-os/blob/main/OPS_MANUAL.txt">Freyja Ops Manual</a>. Do not put passwords, tokens, or private data into chat.</footer>
     </main>
     <script>
+      fetch("/portal-settings.json", {cache: "no-store", credentials: "same-origin"})
+        .then(function (response) { return response.ok ? response.json() : {}; })
+        .then(function (settings) {
+          if (settings.pixal3dUrl) {
+            var url = new URL(settings.pixal3dUrl);
+            if (url.origin === "https://atlas.tail3995b4.ts.net:9457") {
+              var link = document.getElementById("pixal3d-link");
+              link.href = url.href;
+              link.hidden = false;
+            }
+          }
+        }).catch(function () {});
       (function () {
         var modes = {
           chat: {

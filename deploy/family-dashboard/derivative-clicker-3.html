@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Derivative Clicker 3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141827;color:#eff3ff;font:1rem system-ui}.back-link{display:inline-block;margin:0 0 12px;padding:8px 14px;border:1px solid #526381;border-radius:10px;background:#26324a;color:#ffc75a;text-decoration:none;font-size:.9rem;cursor:pointer}.back-link:hover{border-color:#ffc75a}main{max-width:940px;margin:auto;padding:24px;display:grid;gap:24px;grid-template-columns:1fr 1fr}section{text-align:center}h1,h2{color:#ffc75a}button{font:inherit;color:inherit;background:#26324a;border:1px solid #526381;border-radius:12px;padding:12px;min-height:44px;touch-action:manipulation;cursor:pointer}button:disabled{opacity:.55;cursor:default}button[aria-pressed=true]{border-color:#ffc75a}#coin{display:block;margin:24px auto;width:170px;height:170px;border:9px solid #c88725;border-radius:50%;background:#ffc75a;color:#543500;font-size:4rem;font-weight:bold}#coin:active{transform:scale(.95)}nav{display:flex;gap:6px;flex-wrap:wrap}.row{display:block;text-align:left;width:100%;margin:8px 0}button.row small{display:block;margin-top:4px}#balance{font-size:2rem;font-weight:bold}#flash{min-height:1.4em;color:#ffd166;font-weight:bold}@media(max-width:680px){main{grid-template-columns:1fr;gap:12px}#coin{width:135px;height:135px;margin:16px auto}}
+</style>
+<main><section><button class="back-link" id="close-btn" aria-label="Close game">✕ Close</button><h1>Derivative Clicker 3</h1><div id="balance"></div><p id="rate"></p><button id="coin" aria-label="Earn money">$</button><p id="flash"></p><small id="save-status">Progress saves in this browser.</small></section>
+<article><nav aria-label="Game sections" id="tabs"></nav><div id="panel"></div></article></main>
+<script>
+'use strict';
+// name, base cost, coins/sec, purchases needed to unlock
+const B=[['Cursor',15,.1,0],['Grandma',100,1,5],['Mill',400,3,15],['Farm',1100,8,45],['Press',5000,22,130],['Factory',12000,47,300],['Bank',130000,260,800],['Mine',1400000,1400,2000]];
+// derivative layers: name, effect description, prestige threshold
+const LAYERS=[
+ ['f′(x)','First derivative','+50% passive income each',5e4],
+ ['f″(x)','Second derivative','+50% tap power each',25],
+ ['f‴(x)','Third derivative','−2% building cost each',20],
+ ['f⁗(x)','Fourth derivative','+10% derivative gains each',15],
+ ['f⁽⁵⁾','Fifth derivative','+25% offline earnings each',12],
+ ['f⁽⁶⁾','Sixth derivative','+2% critical taps each (×10)',10],
+ ['f⁽⁷⁾','Seventh derivative','+1 free tap per second each',8],
+ ['f⁽⁸⁾','Eighth derivative','+50% ALL production each',6]];
+// parallel integral-point upgrades: name, effect, base cost, cost growth
+const INT=[
+ ['Auto-tapper','+1 free tap/sec per level',10,1.8],
+ ['Offline vault','+25% offline earnings per level',25,1.8],
+ ['Lucky coins','+1% critical chance per level',50,1.8],
+ ['Catalyst','+10% derivative gains per level',100,1.8],
+ ['Head start','start every run with 10× more money',200,2.0],
+  ['Integrate','×2 ALL derivative gains per level',1000,3.0]];
+// hard-prestige constants: name, effect, base cost, cost growth (paid in C)
+const CUP=[
+ ['Eternal law','+100% ALL production per level',5,1.6],
+ ['Fundamental theorem','×2 tap value per level',25,2.5],
+ ['Continuity','+50% offline earnings per level',15,1.8],
+ ['Contraction','−5% building cost per level',10,2.0],
+ ['Limit','+10% achievement effect per level',50,3.0]];
+// achievements: name, description, check — each grants +2% production
+const ACH=[
+ ['First drop','Tap the coin once',()=>s.clicks>=1],
+ ['Click machine','Tap 1,000 times',()=>s.clicks>=1e3],
+ ['Founder','Own 10 buildings',()=>s.owned.reduce((a,b)=>a+b,0)>=10],
+ ['Tycoon','Own 100 buildings',()=>s.owned.reduce((a,b)=>a+b,0)>=100],
+ ['Thousandaire','Earn 1,000 coins',()=>s.life>=1e3],
+ ['Millionaire','Earn 1 million coins',()=>s.life>=1e6],
+ ['Billionaire','Earn 1 billion coins',()=>s.life>=1e9],
+ ['First derivative','Take a derivative layer',()=>s.layers[0]>=1],
+ ['Layered cake','Own 10 layer levels',()=>s.layers.reduce((a,b)=>a+b,0)>=10],
+ ['Smooth operator','Reach 1M/sec income',()=>cps()>=1e6],
+ ['Fundamental theorem','Integrate once',()=>s.prestiges>=1],
+ ['Riemann sum','Integrate 5 times',()=>s.prestiges>=5],
+ ['Limitless','Buy 100 integral upgrade levels',()=>s.intUp.reduce((a,b)=>a+b,0)>=100],
+ ['Constant of motion','Hold 100 C',()=>s.C>=100]];
+const key='derivative-clicker-3-v2',zeros=()=>Array(8).fill(0),$=id=>document.getElementById(id);
+let s={money:0,earned:0,clicks:0,purchases:0,owned:B.map(()=>0),layers:zeros(),src:zeros(),int:0,intUp:Array(6).fill(0),ach:Array(ACH.length).fill(0),cup:Array(CUP.length).fill(0),C:0,prestiges:0,life:0,t:Date.now()};
+try{Object.assign(s,JSON.parse(localStorage.getItem(key)));}catch(e){}
+while(s.owned.length<B.length)s.owned.push(0);
+function save(){try{localStorage.setItem(key,JSON.stringify({...s,t:Date.now()}));}catch(e){$('save-status').textContent='This browser could not save your progress.';}}
+const fmt=n=>new Intl.NumberFormat(undefined,{notation:n>=1000?'compact':'standard',maximumFractionDigits:n>=100?0:2}).format(n);
+const L=s.layers,I=s.intUp;
+const achMult=()=>1+.02*achCount()*(1+.1*s.cup[4]);
+const achCount=()=>s.ach.reduce((a,b)=>a+b,0);
+const incomeMult=()=>(1+.5*L[0])*(1+.5*L[7])*achMult()*1.1**s.cup[0];
+const clickMult=()=>(1+.5*L[1])*(1+.5*L[7])*2**s.cup[1];
+const costDisc=()=>Math.max(.1,.98**L[2]*.95**s.cup[3]);
+const gainBoost=()=>(1+.1*L[3])*2**I[5];
+const offlineMult=()=>1+.25*L[4]+.25*I[1]+.5*s.cup[2];
+const critChance=()=>Math.min(.5,.02*L[5]+.01*I[2]);
+const autoRate=()=>L[6]+I[0];
+const cps=()=>B.reduce((a,b,i)=>a+b[2]*s.owned[i],0)*incomeMult();
+const tapValue=()=>clickMult()+cps()*.02;
+const Cgain=()=>Math.max(0,Math.floor(s.earned**0.5/1e4));
+function checkAch(){ACH.forEach(([name,desc,fn],i)=>{if(!s.ach[i]&&fn()){s.ach[i]=1;flash(`Achievement: ${name}!`);}});}
+function earn(n){s.money+=n;s.earned+=n;s.life+=n;s.src[0]+=n;s.int+=n*1e-4;}
+function layerGain(t){return Math.floor(Math.sqrt(s.src[t]/LAYERS[t][3])*gainBoost());}
+function doIntegrate(){
+ const gain=Math.max(0,Math.floor(s.earned**0.5/1e4));
+ if(gain<1)return;
+ s.C+=gain;s.prestiges++;
+ s.money=100*10**I[4];s.earned=0;s.src=zeros();s.layers=zeros();s.owned=zeros();
+ s.layers[0]=s.prestiges;s.src[0]=gain;
+ flash(`Integrated! +${fmt(gain)} C · f′(x) granted`);save();render();
+}
+function doPrestige(t){
+ const g=layerGain(t);if(g<1)return;
+ s.layers[t]+=g;if(t+1<LAYERS.length)s.src[t+1]+=g;
+ if(t===0){s.src[0]=0;}
+ else{const need=LAYERS[t][3];s.src[t-1]=Math.max(0,s.src[t-1]-need);s.layers[t-1]=Math.max(0,s.layers[t-1]-need);}
+ s.money=100*10**I[4];s.owned=B.map(()=>0);
+ flash(`+${fmt(g)} ${LAYERS[t][1]}!`);save();render();
+}
+function flash(msg){const f=$('flash');f.textContent=msg;clearTimeout(f._t);f._t=setTimeout(()=>f.textContent='',2500);}
+let tab='Earn',rows=[];
+function render(){
+ const panel=$('panel');panel.replaceChildren();rows=[];
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===tab);
+ function add(title,details,enabled,action){
+  const b=document.createElement('button'),name=document.createElement('strong'),info=document.createElement('small');b.className='row';name.textContent=title;b.append(name,info);panel.append(b);
+  const update=()=>{b.disabled=!enabled();info.textContent=details();};rows.push(update);update();
+  b.onclick=()=>{if(enabled()){action();save();render();}};
+ }
+ if(tab==='Earn')B.forEach(([name,base,rate,need],i)=>{
+  const cost=()=>base*1.15**s.owned[i]*costDisc();
+  add(name,()=>s.purchases<need?`Unlocks after ${fmt(need)} total purchases`:`${fmt(cost())} coins · ${s.owned[i]} owned · +${fmt(rate*incomeMult())}/sec each`,()=>s.purchases>=need&&s.money>=cost(),()=>{s.money-=cost();s.owned[i]++;s.purchases++;});
+ });
+ if(tab==='Derivatives')LAYERS.forEach(([name,label,effect,thresh],t)=>{
+  add(`${name} · ${label}`,()=>`${fmt(s.layers[t])} owned · ${effect} · reset for +${fmt(layerGain(t))} (need ${fmt(thresh)} ${t?'of '+LAYERS[t-1][1]:'coins earned this run'})`,()=>layerGain(t)>=1,()=>doPrestige(t));
+  if(t===0)panel.lastElementChild.before(Object.assign(document.createElement('p'),{textContent:'Each layer resets the ones below it and the coin run. Your parallel integral points (Integrals tab) never reset.'}));
+ });
+  if(tab==='Integrals'){
+   panel.append(Object.assign(document.createElement('p'),{textContent:`${fmt(s.int)} integral points · +${fmt(cps()*1e-5)}/sec passively · 1 point per 10,000 coins earned`}));
+   INT.forEach(([name,effect,base,scale],i)=>{
+    const cost=()=>base*scale**I[i];
+    add(`${name} — level ${I[i]}`,()=>`${effect} · next level costs ${fmt(cost())} points`,()=>s.int>=cost(),()=>{s.int-=cost();I[i]++;});
+   });
+  }
+  if(tab==='Eternals'){
+   panel.append(Object.assign(document.createElement('p'),{textContent:`${fmt(s.C)} C · ${s.prestiges} integrations · earned: ${fmt(s.life)}`}));
+   add('Integrate the function!',()=>`Reset this run (money, buildings, layers) for +${fmt(Math.max(0,Math.floor(s.earned**0.5/1e4)))} C (need ${fmt(1e8)} total earned)`,()=>s.earned>=1e8,()=>doIntegrate());
+   CUP.forEach(([name,effect,base,scale],i)=>{
+    const cost=()=>base*scale**s.cup[i];
+    add(`${name} — level ${s.cup[i]}`,()=>`${effect} · next level costs ${fmt(cost())} C`,()=>s.C>=cost(),()=>{s.C-=cost();s.cup[i]++;});
+   });
+  }
+  if(tab==='Achievements'){
+   panel.append(Object.assign(document.createElement('p'),{textContent:`${achCount()}/${ACH.length} unlocked · +${fmt((achMult()-1)*100)}% production`}));
+   ACH.forEach(([name,desc],i)=>{
+    add(`${s.ach[i]?'★':'☆'} ${name}`,()=>desc,()=>false,()=>{});
+   });
+  }
+ refresh();
+}
+function refresh(){
+ $('balance').textContent=`${fmt(s.money)} coins`;$('rate').textContent=`${fmt(cps())}/sec · ${fmt(tapValue())}/tap · ${fmt(autoRate())} auto/sec`;
+ checkAch();
+ rows.forEach(update=>update());
+}
+for(const name of ['Earn','Derivatives','Integrals','Eternals','Achievements']){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{tab=name;render();};$('tabs').append(b);}
+$('coin').onclick=()=>{let v=tapValue();if(Math.random()<critChance()){v*=10;flash('CRITICAL ×10!');}earn(v);s.clicks++;refresh();save();};
+$('close-btn').onclick=()=>{save();location.href='/';};
+// offline earnings on load
+{const away=Math.min(8*3600,Math.max(0,(Date.now()-s.t)/1000));const gain=cps()*away*offlineMult();if(gain>=1){earn(gain);flash(`Offline: +${fmt(gain)} coins (${Math.round(away/60)} min)`);}}
+let autoAcc=0,last=performance.now();
+setInterval(()=>{
+ const now=performance.now();const dt=Math.min(5,(now-last)/1000);last=now;
+ earn(cps()*dt);
+ autoAcc+=autoRate()*dt;while(autoAcc>=1){autoAcc-=1;earn(tapValue());}
+ refresh();
+},250);
+setInterval(save,5000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});render();
+</script>
+</html>

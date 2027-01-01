@@ -16,7 +16,7 @@ from email.message import Message
 from email.parser import BytesParser
 from email.utils import parseaddr, parsedate_to_datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -32,6 +32,16 @@ _ACTION_RE = re.compile(
 )
 _PROMOTIONAL_ACTION_RE = re.compile(
     r"\b(?:sign up for (?:our|the) newsletter|earn (?:bonus |double |extra )?points|register to join us)\b",
+    re.IGNORECASE,
+)
+_PROMOTIONAL_RE = re.compile(
+    r"(?:unsubscribe|view in browser|limited.time offer|special offer|exclusive offer|"
+    r"\d+\s*%\s*off|\$\s*\d+(?:\.\d{2})?\s*off|coupon|promo code|discount|"
+    r"shop now|buy now|add to cart|left in your cart|items? in your cart|"
+    r"earn \d+x|bonus points|free shipping|save today|last chance to save|"
+    r"donate|donation|fundrais(?:er|ing)|contribute|chip in|campaign|political|"
+    r"vote for|elect [a-z]+|re-?elect|support our candidate|organizing event|"
+    r"sign up for (?:our|the|a) newsletter|subscribe to (?:our|the|a) newsletter)\b",
     re.IGNORECASE,
 )
 _DATE_PATTERNS = (
@@ -302,8 +312,11 @@ class ReminderExtractor:
             sentences = [evidence]
         else:
             sentences = [
-                sentence for sentence in _sentences(text)
+                sentence for sentence in _sentences(body or message.subject)
                 if _ACTION_RE.search(sentence) and not _PROMOTIONAL_ACTION_RE.search(sentence)
+                and not _PROMOTIONAL_RE.search(sentence)
+                and not _PROMOTIONAL_RE.search(message.subject)
+                and not re.search(r"\bsign up (?:today )?for updates\b", sentence, re.I)
             ]
         for sentence in sentences:
             due = due if self.classifier is not None else _extract_due_at(sentence, reference, self.timezone)
@@ -506,6 +519,30 @@ class ReminderStore:
             return cursor.rowcount >= 1
 
 
+    def dismiss_pending_after(self, candidate_id: str, action: Callable[[str], None]) -> bool:
+        """Hold the pending candidate stable until its external action succeeds.
+
+        Only this row is dismissed. On an action failure, the transaction rolls
+        back; no sibling candidates or suppression rules are changed.
+        """
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            target = connection.execute(
+                "SELECT message_id FROM reminder_candidates WHERE candidate_id = ? AND status = 'pending'",
+                (candidate_id,),
+            ).fetchone()
+            if target is None:
+                return False
+            action(target["message_id"])
+            connection.execute(
+                """UPDATE reminder_candidates
+                SET status = 'dismissed', resolved_at = ?, resolution_note = ?
+                WHERE candidate_id = ? AND status = 'pending'""",
+                (datetime.now(UTC).isoformat(), "Owner marked exact email as Gmail Spam.", candidate_id),
+            )
+            return True
+
+
 class EmailReminderScanner:
     def __init__(self, source: InboxSource, store: ReminderStore, extractor: ReminderExtractor | None = None,
                  junk_action: GmailInboxActions | None = None) -> None:
@@ -662,4 +699,6 @@ def _extract_due_at(text: str, reference: datetime, timezone: ZoneInfo) -> datet
         if time_match.group("ampm").lower().startswith("p"):
             hour += 12
         minute = int(time_match.group("minute") or 0)
+    elif re.search(r"\b(?:payment|invoice|bill) (?:is )?due\b", lowered) and "tonight" not in lowered:
+        hour, minute = 23, 59
     return datetime.combine(target, time(hour, minute), tzinfo=timezone)

@@ -1,0 +1,7 @@
+[Unit]
+Description=Download ComfyUI local audio models
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/joe/freyja-os/scripts/download-comfyui-audio-models.sh

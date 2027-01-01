@@ -448,3 +448,39 @@ def test_llm_classifier_caches_decisions_and_dismisses_old_false_candidate(tmp_p
     assert second["pending_candidates_dismissed"] == 0
     assert classifier.calls == 1
     assert store.list_pending() == []
+
+
+def test_extractor_ignores_obvious_sales_and_political_solicitations() -> None:
+    extractor = ReminderExtractor()
+    samples = (
+        _message(subject="Get $50 off your cart", text="Don't forget to register for this offer by November 9, 2026."),
+        _message(subject="Support our campaign", text="Please donate today to elect our candidate by November 9, 2026."),
+        _message(subject="Newsletter", text="Sign up for our newsletter today by November 9, 2026."),
+    )
+
+    assert all(extractor.extract(message) == [] for message in samples)
+
+
+def test_extractor_keeps_concrete_payment_due_notice() -> None:
+    extractor = ReminderExtractor()
+    reminders = extractor.extract(
+        _message(
+            subject="Your credit card payment is due November 13, 2026",
+            text="Your credit card payment is due on November 13, 2026.",
+            message_id="payment-notice",
+        ),
+        now=datetime(2026, 11, 6, 12, tzinfo=UTC),
+    )
+
+    assert len(reminders) == 1
+    assert reminders[0].due_at.isoformat() == "2026-11-13T23:59:00-05:00"
+
+
+def test_extractor_does_not_turn_generic_signup_into_reminder() -> None:
+    extractor = ReminderExtractor()
+    reminders = extractor.extract(
+        _message(subject="News", text="Text FSA to sign up today for updates."),
+        now=datetime(2026, 11, 6, 12, tzinfo=UTC),
+    )
+
+    assert reminders == []

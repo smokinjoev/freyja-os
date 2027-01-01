@@ -1,0 +1,16 @@
+[Unit]
+Description=ComfyUI local creative generation on Vulcan
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/joe/ComfyUI
+ExecStart=/home/joe/ComfyUI/venv/bin/python /home/joe/ComfyUI/main.py --listen 127.0.0.1 --port 8188 --disable-auto-launch --use-pytorch-cross-attention
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,24 @@
+[Unit]
+Description=Freyja local image, speech, music and sound generation
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/freyja-media/app
+EnvironmentFile=%h/.config/freyja-media/service.env
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+Environment=HF_HUB_DISABLE_TELEMETRY=1
+Environment=OMP_NUM_THREADS=4
+ExecStart=%h/.local/share/freyja-media/.venv/bin/uvicorn server:app --host 100.94.80.21 --port 8890 --workers 1 --no-access-log
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=15
+MemoryMax=12G
+CPUQuota=400%
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

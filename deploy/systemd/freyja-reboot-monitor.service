@@ -1,0 +1,7 @@
+[Unit]
+Description=Check Freyja hosts for pending reboots
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/freyja-os
+ExecStart=/usr/bin/python3 %h/freyja-os/scripts/check-host-reboots.py --json

@@ -86,24 +86,24 @@ async def _mark_email_reminder_junk(request: ToolExecutionRequest) -> dict:
         return {"moved": False, "error": "Gmail mailbox actions are disabled."}
     candidate_id = str((request.arguments or {}).get("candidate_id") or "").strip()
     store = ReminderStore(gmail_settings.gmail_reminder_store_path)
-    candidate = next(
-        (item for item in store.list_pending(limit=200) if item["candidate_id"] == candidate_id),
-        None,
+    inbox = GmailInboxActions(
+        host=gmail_settings.gmail_imap_host,
+        port=gmail_settings.gmail_imap_port,
+        username=gmail_settings.gmail_imap_username,
+        password=gmail_settings.gmail_inbox_password,
     )
-    if candidate is None:
+
+    def move(message_id: str) -> None:
+        moved, error = inbox.move_to_spam(message_id)
+        if not moved:
+            raise RuntimeError(error)
+
+    try:
+        dismissed = await asyncio.to_thread(store.dismiss_pending_after, candidate_id, move)
+    except RuntimeError as exc:
+        return {"moved": False, "candidate_id": candidate_id, "error": str(exc)}
+    if not dismissed:
         return {"moved": False, "error": "That active email reminder was not found."}
-    moved, error = await asyncio.to_thread(
-        GmailInboxActions(
-            host=gmail_settings.gmail_imap_host,
-            port=gmail_settings.gmail_imap_port,
-            username=gmail_settings.gmail_imap_username,
-            password=gmail_settings.gmail_inbox_password,
-        ).move_to_spam,
-        str(candidate["message_id"]),
-    )
-    if not moved:
-        return {"moved": False, "candidate_id": candidate_id, "error": error}
-    store.resolve(candidate_id, status="dismissed", note="Inbox owner marked this email as junk.")
     return {
         "moved": True,
         "candidate_id": candidate_id,

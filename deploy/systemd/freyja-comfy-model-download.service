@@ -1,0 +1,7 @@
+[Unit]
+Description=Download verified ComfyUI starter models
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/joe/freyja-os/scripts/download-comfyui-starter-models.sh

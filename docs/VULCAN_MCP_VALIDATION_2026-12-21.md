@@ -29,6 +29,20 @@ An exhaustive exact-name discovery audit queried every live catalog entry: all 7
 
 The authoritative tests used Open WebUI's saved-chat streaming pipeline and approved pending calls through the same resolve endpoint as the UI. Each tool turn exposed only the three gateway schemas (`contextBreakdown.tools` was 324 tokens). Observed input totals were 1,853 tokens for ordinary chat and 2,262–2,696 for tested tool turns, with most prompt tokens served from cache. The earlier compatibility-loop harness is retained for diagnostics but is not used as evidence for final-answer accuracy.
 
+## LobeHub rollout — 2026-12-22
+
+Atlas LobeHub 2.2.18 now has one agent-scoped `Freyja Vulcan Tools` connector
+for Freyja, Cloyd, Benedict, Agent 47, and Jenna. A private, unexposed Atlas
+proxy injects the existing identity-specific bearer credential, so LobeHub's
+database contains connector URLs but no MCP bearer tokens. Each connector has
+exactly three synced tools. `tools.call` is marked `needs_approval`; search and
+profile are automatic.
+
+Direct Streamable HTTP initialization, tool listing, and `tools.profile` calls
+succeeded for all five routes. The returned gateway identities were `freyja`,
+`cloyd-gibbler`, `benedict`, `agent-47`, and `jennacide`, and every route
+reported the same validated 73-capability catalog.
+
 ## Model compatibility hardening
 
 Qwen 4 occasionally paraphrased a discovered canonical tool name (for example `weather_current`) or omitted the current-weather mode. The gateway resolves a bounded set of unambiguous aliases, defaults an otherwise valid weather request to `current`, and returns a compact successful output with an explicit stop instruction. It never guesses between ambiguous tools or supplies confirmation.

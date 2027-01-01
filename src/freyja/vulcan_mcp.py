@@ -59,6 +59,10 @@ _TOOL_NAME_ALIASES = {
 @dataclass(frozen=True)
 class GatewayConfig:
     director_url: str = "http://127.0.0.1:8512"
+    coding_status_url: str = "http://100.115.228.56:8000/agent-runs/api/status"
+    shadow_catalog_urls: tuple[str, ...] = ()
+    iris_director_url: str = "http://100.115.228.56:8000"
+    federated_tool_prefixes: tuple[str, ...] = ()
     media_url: str = "http://100.94.80.21:8890"
     home_memory_url: str = "http://100.119.235.114:8500/freyja-home-memory"
     director_token: str = ""
@@ -135,16 +139,49 @@ _VIRTUAL_TOOLS = (
         "source": "vulcan-gateway",
     },
     {
+        "name": "coding_job_submit",
+        "description": "Submit a new durable Cloyd-Smith coding job to the Iris OpenCode queue.",
+        "input_schema": {
+            "type": "object",
+            "required": ["objective"],
+            "properties": {
+                "objective": {"type": "string"},
+                "prompt": {"type": "string"},
+                "smith_alias": {"type": "string"},
+                "scope": {"type": "string"},
+                "acceptance_criteria": {"type": "array", "items": {"type": "string"}},
+                "check_commands": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+        "risk_level": "write",
+        "confirmation_policy": "explicit",
+        "tags": ["coding", "code", "job", "create", "submit", "queue", "cloyd", "smith", "opencode"],
+        "source": "iris-agent-runs",
+    },
+    {
+        "name": "coding_job_stop",
+        "description": "Stop one active durable Cloyd-Smith coding job on Iris by exact job ID.",
+        "input_schema": {
+            "type": "object",
+            "required": ["job_id"],
+            "properties": {"job_id": {"type": "string"}},
+        },
+        "risk_level": "write",
+        "confirmation_policy": "explicit",
+        "tags": ["coding", "code", "job", "stop", "cancel", "kill", "cloyd", "smith", "opencode"],
+        "source": "iris-agent-runs",
+    },
+    {
         "name": "freyja_home_memory_search",
-        "description": "Search Cloyd's existing scoped Freyja Home Memory, including Joe's memory and the Freyja/Cloyd architecture archive.",
+        "description": "Search the authenticated person's private Freyja memory or shared household/project memory. Private memory is isolated per person.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "query": {"type": "string"},
                 "scope": {
                     "type": "string",
-                    "enum": ["personal:joe", "household", "project:freyja-os"],
-                    "default": "project:freyja-os",
+                    "enum": ["personal", "household", "project:freyja-os"],
+                    "default": "personal",
                 },
                 "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8},
             },
@@ -163,6 +200,8 @@ class VulcanToolGateway:
         self.config = config or GatewayConfig()
         self._catalog: list[dict[str, Any]] = []
         self._catalog_at = 0.0
+        self._shadow_snapshot: dict[str, Any] = {"enabled": False, "catalogs": {}, "union_count": 0}
+        self._federated_tools: list[dict[str, Any]] = []
 
     def identity(self) -> GatewayIdentity:
         return _request_identity.get() or GatewayIdentity(actor=self.config.actor)
@@ -189,7 +228,49 @@ class VulcanToolGateway:
         normalized = [{**item, "source": "director"} for item in remote if item.get("enabled", True)]
         self._catalog = [*_VIRTUAL_TOOLS, *normalized]
         self._catalog_at = now
+        await self._refresh_shadow_catalogs()
+        existing = {str(tool.get("name") or "") for tool in self._catalog}
+        self._catalog.extend(tool for tool in self._federated_tools if str(tool.get("name") or "") not in existing)
         return self._catalog
+
+    async def _refresh_shadow_catalogs(self) -> None:
+        urls = tuple(url for url in self.config.shadow_catalog_urls if url)
+        if not urls:
+            self._shadow_snapshot = {"enabled": False, "catalogs": {}, "union_count": 0}
+            return
+        active_names = {str(tool.get("name") or "") for tool in self._catalog}
+        catalogs: dict[str, Any] = {}
+        union_names = set(active_names)
+        federated: list[dict[str, Any]] = []
+        async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
+            for url in urls:
+                host = httpx.URL(url).host or url
+                try:
+                    response = await client.get(url)
+                    response.raise_for_status()
+                    tools = [item for item in response.json().get("tools", []) if item.get("enabled", True)]
+                    names = {str(item.get("name") or "") for item in tools}
+                    union_names.update(names)
+                    for item in tools:
+                        name = str(item.get("name") or "")
+                        if any(name.startswith(prefix) for prefix in self.config.federated_tool_prefixes):
+                            federated.append({**item, "source": "iris-director"})
+                    catalogs[host] = {
+                        "ok": True,
+                        "tool_count": len(names),
+                        "new_to_active": sorted(names - active_names),
+                        "overlap_count": len(names & active_names),
+                    }
+                except Exception as exc:  # noqa: BLE001
+                    catalogs[host] = {"ok": False, "error": type(exc).__name__}
+        self._shadow_snapshot = {
+            "enabled": True,
+            "catalogs": catalogs,
+            "active_count": len(active_names),
+            "union_count": len(union_names),
+            "promoted_count": len(federated),
+        }
+        self._federated_tools = federated
 
     async def profile(self) -> dict[str, Any]:
         tools = await self.catalog()
@@ -206,6 +287,7 @@ class VulcanToolGateway:
             "tool_count": len(tools),
             "by_source": by_source,
             "confirmation_required": confirmations,
+            "federation_shadow": self._shadow_snapshot,
             "discovery": "Call tools.search for each capability request; do not claim a tool is unavailable before searching.",
         }
 
@@ -300,15 +382,28 @@ class VulcanToolGateway:
             return await self._call_media(tool_name, arguments)
         if tool_name == "coding_job_status":
             return await self._coding_job_status()
+        if tool_name in {"coding_job_submit", "coding_job_stop"}:
+            identity = self.identity()
+            if identity.person_id != "joe" or identity.actor != "cloyd-gibbler":
+                return [_text(_failure(tool_name, "forbidden", "This coding queue belongs to Cloyd's owner.", time.monotonic()))]
+            return await self._coding_job_action(tool_name, arguments)
         if tool_name == "freyja_home_memory_search":
             return await self._home_memory_search(arguments)
+        if definition.get("source") == "iris-director":
+            return await self._call_remote_director(
+                self.config.iris_director_url, tool_name, arguments, confirmed=confirmed
+            )
         return await self._call_director(tool_name, arguments, confirmed=confirmed)
 
     async def _home_memory_search(self, arguments: dict[str, Any]) -> list[types.ContentBlock]:
         started = time.monotonic()
         identity = self.identity()
-        scope = str(arguments.get("scope") or "project:freyja-os")
-        if scope not in {"personal:joe", "household", "project:freyja-os"}:
+        requested_scope = str(arguments.get("scope") or "personal")
+        personal_scope = f"personal:{identity.person_id}"
+        scope = personal_scope if requested_scope == "personal" else requested_scope
+        if scope.startswith("personal:") and scope != personal_scope:
+            return [_text(_failure("freyja_home_memory_search", "forbidden", "Another person's private memory is not accessible.", started))]
+        if scope not in {personal_scope, "household", "project:freyja-os"}:
             return [_text(_failure("freyja_home_memory_search", "validation_error", "Unsupported memory scope.", started))]
         params = {
             "scope": scope,
@@ -317,7 +412,7 @@ class VulcanToolGateway:
         }
         headers = {
             "x-freyja-client-type": "open-webui",
-            "x-freyja-client-subject": f"agent:{identity.actor}",
+            "x-freyja-client-subject": f"person:{identity.person_id}",
             "x-freyja-account-owner": identity.person_id,
         }
         if self.config.home_memory_token:
@@ -346,7 +441,7 @@ class VulcanToolGateway:
         started = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
-                response = await client.get(f"{self.config.director_url.rstrip('/')}/agent-runs/api/status")
+                response = await client.get(self.config.coding_status_url)
                 response.raise_for_status()
                 body = response.json()
         except Exception as exc:  # noqa: BLE001
@@ -363,9 +458,13 @@ class VulcanToolGateway:
         runtime = bounded.get("runtime") or {}
         supervisor = bounded.get("supervisor") or {}
         summary_parts = [f"Active coding jobs: {bounded.get('active_count') or 0}."]
-        if not runtime.get("ok", False):
+        if runtime.get("ok", False):
+            summary_parts.append("Coding runtime is healthy and reachable on Iris.")
+        else:
             summary_parts.append(f"Coding runtime unavailable: {runtime.get('error') or 'unknown error'}.")
-        if not supervisor.get("ok", False):
+        if supervisor.get("ok", False):
+            summary_parts.append("Cloyd-Smith supervisor heartbeat is healthy and fresh on Iris.")
+        else:
             summary_parts.append(f"Supervisor unhealthy: {supervisor.get('error') or supervisor.get('status') or 'unknown error'}.")
         return [_text({
             "ok": True,
@@ -373,10 +472,52 @@ class VulcanToolGateway:
             "duration_ms": _elapsed(started),
             "output": bounded,
             "summary": " ".join(summary_parts),
-            "instruction": "STOP calling tools. Report this bounded status accurately now.",
+            "instruction": "STOP calling tools. Report this fresh Iris status accurately now. Do not repeat older status from conversation history.",
+        })]
+
+    async def _coding_job_action(self, tool_name: str, arguments: dict[str, Any]) -> list[types.ContentBlock]:
+        started = time.monotonic()
+        base = self.config.coding_status_url.rsplit("/status", 1)[0]
+        if tool_name == "coding_job_submit":
+            url = f"{base}/jobs"
+            body = arguments
+        else:
+            job_id = str(arguments.get("job_id") or "").strip()
+            if not job_id:
+                return [_text(_failure(tool_name, "validation_error", "job_id is required", started))]
+            url = f"{base}/jobs/{job_id}/stop"
+            body = None
+        try:
+            async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
+                response = await client.post(url, json=body)
+                payload = response.json()
+        except Exception as exc:  # noqa: BLE001
+            return [_text(_failure(tool_name, "backend_unavailable", f"Iris job request failed: {type(exc).__name__}", started))]
+        if response.is_error:
+            detail = payload.get("detail") if isinstance(payload, dict) else None
+            return [_text(_failure(tool_name, "backend_error", str(detail or f"Iris returned HTTP {response.status_code}"), started, status_code=response.status_code))]
+        return [_text({
+            "ok": True,
+            "tool": tool_name,
+            "duration_ms": _elapsed(started),
+            "output": payload,
+            "instruction": "STOP calling tools. Report the Iris job action and its job ID accurately now.",
         })]
 
     async def _call_director(self, tool_name: str, arguments: dict[str, Any], *, confirmed: bool) -> list[types.ContentBlock]:
+        return await self._call_remote_director(
+            self.config.director_url, tool_name, arguments, confirmed=confirmed, token=self.config.director_token
+        )
+
+    async def _call_remote_director(
+        self,
+        base_url: str,
+        tool_name: str,
+        arguments: dict[str, Any],
+        *,
+        confirmed: bool,
+        token: str = "",
+    ) -> list[types.ContentBlock]:
         identity = self.identity()
         metadata = {
             "agent_id": identity.actor,
@@ -395,8 +536,8 @@ class VulcanToolGateway:
         try:
             async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
                 response = await client.post(
-                    f"{self.config.director_url.rstrip('/')}/tools/{tool_name}/execute",
-                    headers=self._headers(self.config.director_token),
+                    f"{base_url.rstrip('/')}/tools/{tool_name}/execute",
+                    headers=self._headers(token),
                     json=payload,
                 )
                 body = response.json()

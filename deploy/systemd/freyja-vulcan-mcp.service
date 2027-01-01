@@ -12,6 +12,10 @@ EnvironmentFile=/home/joe/.config/freyja-media/service.env
 Environment=FREYJA_VULCAN_MCP_HOST=100.94.80.21
 Environment=FREYJA_VULCAN_MCP_PORT=8770
 Environment=FREYJA_VULCAN_MCP_DIRECTOR_URL=http://127.0.0.1:8512
+Environment=FREYJA_VULCAN_MCP_CODING_STATUS_URL=http://100.115.228.56:8000/agent-runs/api/status
+Environment=FREYJA_VULCAN_MCP_SHADOW_CATALOG_URLS=http://100.115.228.56:8000/tools
+Environment=FREYJA_VULCAN_MCP_IRIS_DIRECTOR_URL=http://100.115.228.56:8000
+Environment=FREYJA_VULCAN_MCP_FEDERATED_TOOL_PREFIXES=apple_,macagent_,web_,event_weather,opencode_,cloyd_smith_
 Environment=FREYJA_VULCAN_MCP_MEDIA_URL=http://100.94.80.21:8890
 Environment=FREYJA_VULCAN_MCP_HOME_MEMORY_URL=http://100.119.235.114:8500/freyja-home-memory
 ExecStart=/home/joe/freyja-os/.venv/bin/python /home/joe/freyja-os/scripts/freyja-vulcan-mcp-server.py

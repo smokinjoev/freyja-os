@@ -1,0 +1,18 @@
+[Unit]
+Description=Freyja Creative Studio simple generation portal
+After=network-online.target freyja-comfyui.service
+Requires=freyja-comfyui.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/joe/freyja-os
+Environment=PYTHONUNBUFFERED=1
+Environment=FREYJA_COMFY_URL=http://127.0.0.1:8188
+Environment=FREYJA_STUDIO_HOST=127.0.0.1
+Environment=FREYJA_STUDIO_PORT=8190
+ExecStart=/usr/bin/python3 /home/joe/freyja-os/creative-studio/server.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

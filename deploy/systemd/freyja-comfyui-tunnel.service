@@ -1,0 +1,12 @@
+[Unit]
+Description=Private Atlas tunnel to Vulcan creative services
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:28188:127.0.0.1:8188 -L 127.0.0.1:28189:127.0.0.1:8190 joe@10.1.10.114
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

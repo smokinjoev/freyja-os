@@ -2,150 +2,156 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Coin Forge II</title>
+<title>Coin Forge II · v2</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#141827;color:#eff3ff;font:1rem system-ui}main{max-width:940px;margin:auto;padding:24px;display:grid;gap:24px;grid-template-columns:1fr 1fr}section{text-align:center}h1,h2,h3{color:#ffc75a}button{font:inherit;color:inherit;background:#26324a;border:1px solid #526381;border-radius:12px;padding:12px;min-height:48px;touch-action:manipulation;cursor:pointer;width:100%}button:disabled{opacity:.55;cursor:default}button[aria-pressed=true]{border-color:#ffc75a;background:#31415f}#coin{display:block;margin:24px auto;width:170px;height:170px;border:9px solid #c88725;border-radius:50%;background:#ffc75a;color:#543500;font-size:4rem;font-weight:bold;width:170px}#coin:active{transform:scale(.95)}nav{display:flex;gap:6px;flex-wrap:wrap}.row small{display:block;margin-top:4px;color:#aab4cc}.prestige{background:#4a2632;border-color:#a1495c}.prestige[aria-pressed=true]{background:#6b3140;border-color:#ffc75a}.warn{color:#ff9aa8}#balance{font-size:2rem;font-weight:bold}#map{max-height:18rem;overflow:auto;text-align:left;padding-left:2rem}progress{width:100%;accent-color:#ffc75a}.stat{font-variant-numeric:tabular-nums}@media(max-width:680px){main{grid-template-columns:1fr;gap:12px}#coin{width:135px;height:135px;margin:16px auto}}
+*{box-sizing:border-box}body{margin:0;background:#141827;color:#eff3ff;font:1rem system-ui}main{max-width:940px;margin:auto;padding:24px;display:grid;gap:24px;grid-template-columns:1fr 1fr}section{text-align:center}h1{color:#ffc75a}button{font:inherit;color:inherit;background:#26324a;border:1px solid #526381;border-radius:12px;padding:12px;min-height:44px;touch-action:manipulation;cursor:pointer}button:disabled{opacity:.55;cursor:default}#tabs button[aria-pressed=true]{border-color:#ffc75a}#coin{display:block;margin:24px auto;width:170px;height:170px;border:9px solid #c88725;border-radius:50%;background:#ffc75a;color:#543500;font-size:4rem;font-weight:bold}#coin:active{transform:scale(.95)}.row{display:block;text-align:left;width:100%;margin:8px 0}.row small{display:block;margin-top:4px;color:#aab6d3}#combo-wrap{margin:10px auto;max-width:340px}#combo{width:100%;height:10px;accent-color:#ff8c5a}progress{width:100%;accent-color:#ffc75a}#balance{font-size:2rem;font-weight:bold}#essline{color:#9fd0ff}#streams{color:#8fe3a1;font-size:.85rem}nav{display:flex;gap:6px;flex-wrap:wrap}p{margin:8px 0}@media(max-width:680px){main{grid-template-columns:1fr;gap:12px}#coin{width:135px;height:135px;margin:16px auto}}
 </style>
-<main><section><h1>Coin Forge II</h1><div id="balance"></div><p id="rate"></p><button id="coin" aria-label="Forge coins">$</button><p id="insightline"></p><small id="save-status">Progress saves in this browser.</small></section>
-<article><nav aria-label="Game tracks" id="tabs"></nav><div id="panel"></div></article></main>
+<main>
+<section>
+<h1>Coin Forge II</h1>
+<div id="balance"></div><p id="rate"></p><p id="streams"></p><p id="essline"></p>
+<button id="coin" aria-label="Forge coins">$</button>
+<div id="combo-wrap"><progress id="combo" aria-label="Combo"></progress><small id="combo-label"></small></div>
+<small id="save-status">Progress saves in this browser.</small>
+</section>
+<article><nav aria-label="Game sections" id="tabs"></nav><div id="panel"></div></article>
+</main>
 <script>
 'use strict';
-// name, baseCost, baseCps, unlockEarned(lifetime coins)
-const B=[['Cursor',15,.1,0],['Grandma',100,1,50],['Farm',1100,8,500],['Factory',12000,47,5e3],['Bank',130000,260,5e4],['Mine',1400000,1400,5e5]];
-// [name,cost,target(-1 tap,-2 all,>=0 building),mult,reqType('earned','clicks','settles','insight'),req]
-const U=[['Sturdy Mouse',100,-1,2,'clicks',25],['Iron Finger',500,-1,2,'clicks',100],['Golden Hand',5000,-1,3,'clicks',500],['Plastic Tips',100,0,2,'earned',50],['Bronze Tips',500,0,2,'earned',2e3],['Loving Grandmas',1000,1,2,'settles',5],['Grandma Union',5000,1,2,'settles',25],['Fertilizer',11000,2,2,'earned',5e4],['Hydroponics',55000,2,2,'settles',100],['Robot Workers',120000,3,2,'earned',5e5],['Quantum Rigs',600000,3,2,'settles',500],['Compound Interest',1300000,4,2,'earned',5e6],['Deep Shafts',14000000,5,2,'earned',5e7],['Tap Focus I',25000,-1,3,'clicks',1e3],['Tap Focus II',2e6,-1,3,'clicks',1e4],['Global Polish I',1e5,-2,2,'earned',1e6],['Global Polish II',5e6,-2,2,'settles',1e3]];
-// [name,baseCost,duration s,payMult,unlock(reqType,req)]
-const C=[['Call 0DTE',500,30,3,['settles',0]],['Put Wheel',5e3,120,3.5,['settles',10]],['Straddle',5e4,480,4,['settles',50]],['Futures Basket',5e5,1800,4.5,['settles',250]],['Vol Fund',5e6,7200,5,['settles',1e3]],['Synth CDO',5e7,36e3,6,['settles',5e3]]];
-// [name, cost(insight), effect string, apply, reqNode(-1 none)]
-const R=[['Strike Training',5,'Tap power ×2','tap',-1],['Automation',10,'Building output ×1.5','cps',-1],['Yield Curve',15,'Contract pay ×1.5','contract',-1],['Deep Focus',25,'Tap power ×2','tap',0],['Assembly Lines',50,'Building output ×2','cps',1],['Theta Harvest',75,'Contract pay ×2','contract',2],['Quantum Forge',150,'All output ×2','all',3],['Insight Engine',200,'Insight rate ×2','insight',5],['Singularity',500,'All output ×3','all',6]];
-const key='coin-forge-v2',zeros=()=>Array(6).fill(0),$=id=>document.getElementById(id);
-let s={coins:0,earned:0,clicks:0,owned:zeros(),up:[],fp:0,dp:0,settles:zeros(),insight:0,res:[],ct:C.map(()=>[]),ctBought:0,roll:C.map(()=>true),last:Date.now()};
-try{Object.assign(s,JSON.parse(localStorage.getItem(key)));while(s.ct.length<C.length)s.ct.push([]);}catch(e){}
-function save(){try{localStorage.setItem(key,JSON.stringify(s));}catch(e){$('save-status').textContent='This browser could not save your progress.';}}
-// ---- formulas ----
-const fmt=n=>new Intl.NumberFormat(undefined,{notation:n>=1000?'compact':'standard',maximumFractionDigits:n>=100?0:2}).format(n);
-const resCount=k=>s.res.filter(r=>R[r][3]===k).length;
-function forgeMult(){
-  let m=(1+.5*s.fp)*(1+.02*s.earned**.05);
-  if(s.res.includes(6))m*=2;
-  if(s.res.includes(8))m*=3;
-  return m;
+const $=id=>document.getElementById(id);
+// Parallel methods. The last two are prestige milestones: they open permanently at 10 / 50 ingots.
+const buildings=[['Cursor',15,.1,0],['Grandma',100,1,0],['Farm',1100,8,0],['Factory',12e3,47,0],['Bank',13e4,260,0],['Mine',14e5,1400,0],['Trading Floor',5e6,6e3,10],['Quantum Desk',5e7,9e4,50]];
+const comboCaps=[60,150,400,1000];
+const momentumCosts=[100,500,2500];
+const shopItems=[
+ ['Molten Start I',5,'molten1','Begin every run with 5 Cursor and 5 Grandma.'],
+ ['Molten Start II',40,'molten2','Begin every run with 25 Cursor, 25 Grandma, 5 Farm.'],
+ ['Molten Start III',200,'molten3','Begin every run with 250 Cursor, 50 Grandma, 25 Farm, 5 Factory.'],
+ ['Ember Memory I',10,'memory1','Keep 10% of your Forge buildings through prestige.'],
+ ['Ember Memory II',60,'memory2','Keep 25% of your Forge buildings through prestige.'],
+ ['Ember Memory III',300,'memory3','Keep 50% of your Forge buildings through prestige.'],
+ ['Signed Contract',250,'contract','Essence, Alembics, Engines, Crucibles, Momentum and Catalyst survive prestige.'],
+ ['Midas Vein',1e3,'midas','Ingots earned on prestige ×1.5 — forever.'],
+];
+const key='coin-forge-smith-v2';
+const zeros=n=>Array(n).fill(0);
+let s={coins:0,lifetime:0,run:0,clicks:0,owned:zeros(buildings.length),whet:0,drills:0,combo:0,lastClick:0,essence:0,alembics:0,engines:0,crucible:0,momentum:0,catalyst:0,ingots:0,prestiges:0,shop:{}};
+try{Object.assign(s,JSON.parse(localStorage.getItem(key)));}catch(e){}
+while(s.owned.length<buildings.length)s.owned.push(0); // migrate older saves to the new parallel methods
+s.combo=0;s.lastClick=0;
+function save(){try{localStorage.setItem(key,JSON.stringify(s));$('save-status').textContent='Saved '+new Date().toLocaleTimeString();}catch(e){$('save-status').textContent='This browser could not save your progress.';}}
+// Exponential notation once numbers get high (>=1e6); readable standard notation below.
+const fmt=n=>{if(!isFinite(n))return'∞';const a=Math.abs(n);if(a>=1e6)return n.toExponential(2).replace('e+','e');return new Intl.NumberFormat(undefined,{maximumFractionDigits:a>=100?0:2}).format(n);};
+const comboCap=()=>comboCaps[Math.min(s.momentum,3)];
+const comboMult=()=>1+Math.min(s.combo,comboCap())*.05;
+const globalMult=()=>1.15**s.ingots*1.5**s.crucible;
+// Six parallel systems that feed each other:
+// 1 Forge (buildings) -> feeds Alchemy essence via sqrt(cps)
+// 2 Taps+combo -> feeds Engines and Catalyst essence
+// 3 Drills (auto-tap) -> scales off tap power
+// 4 Alchemy (alembics/engines) -> alembics add resonance: +1% Forge output each
+// 5 Transmutation (crucibles/momentum/catalyst) -> crucibles multiply everything, momentum raises combo cap, catalyst converts taps to essence
+// 6 Prestige (ingots) -> +1% tap power per ingot, compounds all production
+const alembicRes=()=>1+.01*s.alembics;
+const ingotTap=()=>1+.01*s.ingots;
+const cps=()=>buildings.reduce((sum,b,i)=>sum+b[2]*s.owned[i],0)*globalMult()*alembicRes();
+const clickPow=()=>(2**s.whet*globalMult()+.05*cps())*ingotTap();
+const clickValue=()=>clickPow()*comboMult();
+const drillRate=()=>s.drills*clickPow();
+const essRate=()=>Math.sqrt(Math.max(cps(),1))*(.1*s.alembics+.5*s.engines*comboMult());
+const bCost=i=>buildings[i][1]*1.15**s.owned[i];
+const whetCost=()=>200*6**s.whet;
+const drillCost=()=>500*3**s.drills;
+const alembicCost=()=>25e3*1.18**s.alembics;
+const engineCost=()=>2e6*1.3**s.engines;
+const crucibleCost=()=>20*2.6**s.crucible;
+const catalystCost=()=>100*5**s.catalyst;
+const momentumCost=()=>momentumCosts[Math.min(s.momentum,2)];
+const ingotGain=()=>Math.floor(Math.sqrt(s.run/5e4)*(s.shop.midas?1.5:1));
+function earn(n){s.coins+=n;s.lifetime+=n;s.run+=n;}
+function memoryKeep(){return s.shop.memory3?.5:s.shop.memory2?.25:s.shop.memory1?.1:0;}
+function doPrestige(){
+ const gain=ingotGain();
+ s.ingots+=gain;s.prestiges++;
+ s.owned=s.owned.map(n=>Math.floor(n*memoryKeep()));
+ if(s.shop.molten3){s.owned[0]+=250;s.owned[1]+=50;s.owned[2]+=25;s.owned[3]+=5;}
+ else if(s.shop.molten2){s.owned[0]+=25;s.owned[1]+=25;s.owned[2]+=5;}
+ else if(s.shop.molten1){s.owned[0]+=5;s.owned[1]+=5;}
+ s.coins=0;s.run=0;s.whet=0;s.drills=0;s.combo=0;s.lastClick=0;
+ if(!s.shop.contract){s.essence=0;s.alembics=0;s.engines=0;s.crucible=0;s.momentum=0;s.catalyst=0;}
+ save();render();
 }
-function derivMult(){
-  let m=1+s.dp*(1+.25*s.fp);
-  if(s.res.includes(2))m*=1.5;
-  if(s.res.includes(5))m*=2;
-  return m;
-}
-function bMult(i){let m=1;for(const j of s.up){const u=U[j];if(u[2]===i||(u[2]===-2))m*=u[3];}return m*(1+.5*resCount('cps'))*forgeMult();}
-function tapMult(){let m=1;for(const j of s.up){const u=U[j];if(u[2]===-1||(u[2]===-2))m*=u[3];}return m*(1+resCount('tap'))*forgeMult();}
-function cps(){return B.reduce((sum,b,i)=>sum+b[1]*s.owned[i]*bMult(i),0);}
-function contractCps(i){
-  const live=s.ct[i].length;
-  if(!live)return 0;
-  return C[i][1]*live*(1/Math.max(1,C[i][2]))*derivMult()*(1+.1*resCount('contract'));
-}
-function totalCcps(){return C.reduce((sum,c,i)=>sum+contractCps(i),0);}
-function click(){return 1*tapMult()+.02*(cps()+totalCcps());}
-function insightRate(){ // per second: from cps (tiny) + per settle (fixed)
-  const base=1e-4*Math.sqrt(Math.max(0,cps()+totalCcps())) + 0.05*Math.log10(1+s.settles.reduce((a,b)=>a+b,0));
-  return base*(1+resCount('insight'));
-}
-const bCost=i=>B[i][1]*1.15**s.owned[i];
-const bUnlocked=i=>s.earned>=B[i][3];
-const uReqMet=j=>{const[,cost,t,m,rt,req]=U[j];const v=rt==='earned'?s.earned:rt==='clicks'?s.clicks:rt==='settles'?s.settles.reduce((a,b)=>a+b,0):s.insight;return v>=req;};
-const cUnlocked=i=>{const rt=C[i][4][0],req=C[i][4][1];const v=rt==='settles'?s.settles.reduce((a,b)=>a+b,0):s.earned;return v>=req;};
-const cCost=i=>Math.round(C[i][1]*2.5**s.ctBought);
-const rAvail=j=>R[j][4]<0||s.res.includes(R[j][4]);
-const fpGain=()=>Math.floor(Math.sqrt(s.earned/1e5));
-const dpGain=()=>Math.floor(Math.sqrt(s.settles.reduce((a,b)=>a+b,0)/100));
-const fpReq=fpGain();const dpReq=dpGain();
-let tab='Forge',confirm=null,rows=[];
-// ---- render ----
-function prestigeRow(name,gainText,loseText,req,gain){
-  const armed=confirm===name;
-  add(armed?`CONFIRM ${name} prestige`:`Prestige: ${name}`,()=>armed?`GAIN: ${gainText} · LOSE: ${loseText} · tap again to confirm`:req>0?`${gain} available`:'not enough progress',armed||gain>0,()=>{if(!armed){confirm=name;render();return;}prestige(name);});
-}
-function prestige(name){
-  if(name==='Forge'&&fpGain()>0){const g=fpGain();s.fp+=g;s.coins=0;s.owned=zeros();s.up=s.up.filter(j=>U[j][2]===-2);confirm=null;}
-  else if(name==='Derivatives'&&dpGain()>0){const g=dpGain();s.dp+=g;s.settles=zeros();s.ct=C.map(()=>[]);confirm=null;}
-  save();render();
-}
+let tab='Forge',confirm=-1,rows=[];
 function render(){
-  const panel=$('panel');panel.replaceChildren();rows.length=0;
-  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===tab);
-  function add(title,details,enabled,action){
-    const btn=document.createElement('button'),name=document.createElement('strong'),info=document.createElement('small');btn.className='row'+(btn.className.includes('prestige')?'':'');info.className='warn';btn.append(name,info);panel.append(btn);
-    const upd=()=>{btn.disabled=!enabled();name.textContent=title;info.textContent=details();};rows.push(upd);upd();
-    btn.onclick=()=>{if(btn.disabled)return;action();save();render();};
+ const panel=$('panel');panel.replaceChildren();rows=[];
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===tab);
+ function add(title,details,enabled,action){
+  const b=document.createElement('button'),name=document.createElement('strong'),info=document.createElement('small');b.className='row';name.textContent=title;b.append(name,info);panel.append(b);
+  const update=()=>{b.disabled=!enabled();info.textContent=details();};rows.push(update);update();
+  b.onclick=()=>{if(enabled()){action();save();render();}};
+ }
+ if(tab==='Forge'){
+  const note=document.createElement('p');note.textContent='Six systems run in parallel and feed each other: Forge output resonates with Alembics (+1% each), Ingots boost tap power (+1% each), Crucibles multiply everything. No levels, no gating — two deeper methods open permanently via prestige milestones: Trading Floor at 10 ingots, Quantum Desk at 50.';panel.append(note);
+  buildings.forEach(([name,base,rate,ingotReq],i)=>{
+   const open=()=>ingotReq?s.ingots>=ingotReq:(s.lifetime>=base*.1||s.owned[i]>0);
+   add(name,()=>open()?`${fmt(bCost(i))} coins · ${s.owned[i]} owned · +${fmt(rate*globalMult())}/sec each`:(ingotReq?`Locked · opens permanently at ${ingotReq} ingots`:`Locked · reveals at ${fmt(base*.1)} lifetime coins`),()=>open()&&s.coins>=bCost(i),()=>{s.coins-=bCost(i);s.owned[i]++;});
+  });
+ }
+ if(tab==='Taps'){
+  const note=document.createElement('p');note.textContent='Combo: each tap within 2s of the last adds +5% tap power, up to '+fmt(comboCap())+' taps. Idle 2.5s and it resets. Drills tap for you at your current tap power — and your live combo feeds the Philosopher\'s Engines in Alchemy.';panel.append(note);
+  add('Whetstone',()=>`${fmt(whetCost())} coins · ×2 tap power (${s.whet} owned · base tap ×${fmt(2**s.whet)})`,()=>s.coins>=whetCost(),()=>{s.coins-=whetCost();s.whet++;});
+  add('Clockwork Drill',()=>`${fmt(drillCost())} coins · +1 auto-tap/sec (${s.drills} owned · +${fmt(drillRate())}/sec passive)`,()=>s.coins>=drillCost(),()=>{s.coins-=drillCost();s.drills++;});
+ }
+ if(tab==='Alchemy'){
+  const note=document.createElement('p');note.textContent='Parallel economy: Alembics distill essence from your Forge speed (sqrt of cps) AND add +1% Forge output each — Alchemy feeds back into the Forge. Philosopher\'s Engines couple essence output to your LIVE combo — active Taps feed passive income. Crucibles multiply ALL production, Momentum raises the combo cap, Catalyst converts taps into essence.';panel.append(note);
+  add('Alembic',()=>`${fmt(alembicCost())} coins · distills essence at ${fmt(.1*Math.sqrt(Math.max(cps(),1)))}/sec each (${s.alembics} owned)`,()=>s.coins>=alembicCost(),()=>{s.coins-=alembicCost();s.alembics++;});
+  add("Philosopher's Engine",()=>`${fmt(engineCost())} coins · essence scales with your combo (×${comboMult().toFixed(2)}) at ${fmt(.5*Math.sqrt(Math.max(cps(),1))*comboMult())}/sec each (${s.engines} owned)`,()=>s.coins>=engineCost(),()=>{s.coins-=engineCost();s.engines++;});
+  add('Crucible',()=>`${fmt(crucibleCost())} essence · ×1.5 ALL production (${s.crucible} owned · global ×${fmt(1.5**s.crucible)})`,()=>s.essence>=crucibleCost(),()=>{s.essence-=crucibleCost();s.crucible++;});
+  add('Momentum',()=>s.momentum<3?`${fmt(momentumCost())} essence · combo cap ${fmt(comboCap())} → ${fmt(comboCaps[s.momentum+1])}`:'Combo cap maxed',()=>s.momentum<3&&s.essence>=momentumCost(),()=>{s.essence-=momentumCost();s.momentum++;});
+  add('Catalyst',()=>`${fmt(catalystCost())} essence · +${s.catalyst+1} essence per manual tap (${s.catalyst} owned)`,()=>s.essence>=catalystCost(),()=>{s.essence-=catalystCost();s.catalyst++;});
+ }
+ if(tab==='Prestige'){
+  const note=document.createElement('p');note.textContent=`Prestiges: ${s.prestiges} · Ingots: ${fmt(s.ingots)} — each ingot MULTIPLIES all production ×1.15 (compounding, now ×${fmt(1.15**s.ingots)}) and adds +1% tap power. 10 ingots = ×4, 25 = ×33, 50 = ×1084. Milestones open new parallel methods forever: 10 → Trading Floor, 50 → Quantum Desk. Prestige resets coins, Forge, Taps and — without Signed Contract — all Alchemy.`;panel.append(note);
+  add(confirm===0?`CONFIRM: reset for +${fmt(ingotGain())} ingots`:`Prestige (+${fmt(ingotGain())} ingots)`,()=>`Ingots = √(run coins / 50k)${s.shop.midas?' ×1.5 (Midas Vein)':''}. Next ingot at ${fmt(5e4*(ingotGain()+1)**2)} run coins. Building retention: ${fmt(memoryKeep()*100)}%.`,()=>ingotGain()>0,()=>{if(confirm!==0){confirm=0;return;}doPrestige();confirm=-1;});
+  // One-time perks disappear once bought — no more hunting for what's left.
+  const remaining=shopItems.filter(([, , id])=>!s.shop[id]);
+  if(remaining.length){
+   for(const [name,cost,id,desc] of remaining){
+    add(name,()=>`${fmt(cost)} ingots · ${desc}`,()=>s.ingots>=cost,()=>{s.ingots-=cost;s.shop[id]=true;});
+   }
+  }else{
+   const p=document.createElement('p');p.textContent='All forge perks acquired. The forge runs on.';panel.append(p);
   }
-  if(tab==='Forge'){
-    add('Upgrades',()=>`${s.up.length}/${U.length} purchased · see list below`,()=>false,()=>{});
-    U.forEach(([,cost,t,m,,],j)=>{
-      if(s.up.includes(j))return;
-      if(!uReqMet(j))return;
-      add(`Upgrade: ${U[j][0]}`,()=>`${fmt(cost)} coins · ×${m} ${U[j][2]===-2?'all output':U[j][2]===-1?'tap power':'building output'}`,()=>s.coins>=cost,()=>{s.coins-=cost;s.up.push(j);});
-    });
-    B.forEach(([nm,base,rate,lvl],i)=>{
-      if(!bUnlocked(i)){const li=document.createElement('p');li.innerHTML=`<button disabled>Locked · unlock at ${fmt(B[i][3])} lifetime coins</button>`;panel.append(li);return;}
-      add(nm,()=>`${fmt(bCost(i))} coins · owned ${s.owned[i]} · +${fmt(rate*bMult(i))}/s each`,()=>s.coins>=bCost(i),()=>{s.coins-=bCost(i);s.owned[i]++;});
-    });
-    if(fpReq>0)prestigeRow('Forge',`Forge level ${s.fp+fpReq} (×${1+.5*(s.fp+fpReq)} base mult, +50% per level now)`,`coins→0, all ${B.length} buildings zeroed, non-global upgrades lost; global upgrades + levels kept`,fpReq,fpReq);
-    else add('Forge prestige',()=>'earn more lifetime coins to unlock',()=>false,()=>{});
-  }
-  if(tab==='Derivatives'){
-    C.forEach(([nm,cost,dur,pay,[rt,req]],i)=>{
-      if(!cUnlocked(i)){const li=document.createElement('p');li.innerHTML=`<button disabled>Locked · requires ${fmt(req)} settles</button>`;panel.append(li);return;}
-      add(nm,()=>`cost ${fmt(cCost(i))} · term ${dur}s · pays ${fmt(cost/dur*pay*derivMult())}/s while live · live ${s.ct[i].length} · auto-roll ${s.roll[i]?'ON':'OFF'}`,()=>s.coins>=cCost(i)&&s.ct[i].length<20,()=>{s.coins-=cCost(i);s.ctBought++;s.ct[i].push(Date.now()+dur*1e3);s.insight+=Math.max(1,Math.log10(1+s.settles.reduce((a,b)=>a+b,0))+1);});
-      const li=document.createElement('p');const roll=document.createElement('button');roll.textContent=`Auto-roll ${s.roll[i]?'ON':'OFF'}`;roll.onclick=()=>{s.roll[i]=!s.roll[i];save();render();};li.append(roll);panel.append(li);
-    });
-    if(dpReq>0)prestigeRow('Derivatives',`Derivative level ${s.dp+dpGain()} (yield ×${1+(s.dp+dpGain())*(1+.25*s.fp)})`,`all contracts, settle counts zeroed; Forge progress untouched`,dpReq,dpReq);
-    else add('Derivatives prestige',()=>'settle contracts to unlock',()=>false,()=>{});
-  }
-  if(tab==='Research'){
-    add('Insight',()=>`rate ${fmt(insightRate())}/s · insight ${fmt(s.insight)} · from clicks, contract settlements and passive cps`,()=>false,()=>{});
-    R.forEach(([nm,icost,eff,,req],j)=>{
-      if(s.res.includes(j))return;
-      if(!rAvail(j)){panel.append(Object.assign(document.createElement('p'),{innerHTML:'<button disabled>Locked · research previous node first</button>'}));return;}
-      add(nm,()=>`${fmt(icost)} insight · ${eff}`,()=>s.insight>=icost,()=>{s.insight-=icost;s.res.push(j);});
-    });
-    if(s.res.length===R.length)panel.append(Object.assign(document.createElement('p'),{textContent:'All research complete!'}));
-  }
-  refresh();
+ }
+ refresh();
 }
 function refresh(){
-  $('balance').textContent=`${fmt(s.coins)} coins`;
-  $('rate').textContent=`${fmt(cps()+totalCcps())}/s · ${fmt(click())}/tap · Forge lvl ${s.fp} · Deriv lvl ${s.dp}`;
-  $('insightline').textContent=`Insight: ${fmt(s.insight)} (${fmt(insightRate())}/s) · Research ${s.res.length}/${R.length}`;
-  rows.forEach(u=>u());
+ $('balance').textContent=`${fmt(s.coins)} coins`;
+ $('rate').textContent=`${fmt(cps()+drillRate())}/sec passive`;
+ $('streams').textContent=`6 parallel systems · Forge ${fmt(cps())}/s · Taps ${fmt(clickValue())} (combo ×${comboMult().toFixed(2)}) · Drills ${fmt(drillRate())}/s · Alchemy +${fmt(essRate())} essence/s · Transmutation ×${fmt(1.5**s.crucible)} · Prestige ×${fmt(1.15**s.ingots)}`;
+ $('essline').textContent=`${fmt(s.essence)} essence (+${fmt(essRate())}/sec) · ${fmt(s.ingots)} ingots · all production ×${fmt(globalMult())}`;
+ $('combo').max=comboCap();$('combo').value=Math.min(s.combo,comboCap());
+ $('combo-label').textContent=s.combo>0?`Combo ${fmt(s.combo)} / ${fmt(comboCap())} · ×${comboMult().toFixed(2)}`:'No combo — tap to start one';
+ rows.forEach(update=>update());
 }
-for(const name of ['Forge','Derivatives','Research']){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{tab=name;confirm=null;render();};$('tabs').append(b);}
-$('coin').onclick=()=>{s.coins+=click();s.earned+=click();s.clicks++;s.insight+=.001*(1+resCount('insight'));refresh();save();};
-function setOff(i,t){s.settles[i]++;}
-let lastTick=performance.now(),lastInsight=0;
+for(const name of ['Forge','Taps','Alchemy','Prestige']){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{tab=name;confirm=-1;render();};$('tabs').append(b);}
+$('coin').onclick=()=>{
+ earn(clickValue());s.clicks++;
+ if(s.catalyst)s.essence+=s.catalyst;
+ const now=performance.now();
+ s.combo=(now-s.lastClick<2000)?s.combo+1:1;
+ s.lastClick=now;
+ refresh();save();
+};
+let last=performance.now();
 setInterval(()=>{
-  const now=performance.now();const dt=Math.min((now-lastTick)/1000,1);lastTick=now;
-  const gain=(cps()+totalCcps())*dt;
-  s.coins+=gain;s.earned+=gain;
-  // insight passive
-  lastInsight+=insightRate()*dt;
-  if(lastInsight>=1){const whole=Math.floor(lastInsight);s.insight+=whole;lastInsight-=whole;}
-  // contract expiry
-  const nowMs=Date.now();
-  C.forEach((c,i)=>{
-    let exp=0;
-    s.ct[i]=s.ct[i].filter(t=>{if(t<=nowMs){exp++;return false;}return true;});
-    if(exp){
-      s.settles[i]+=exp;
-      const pay=c[1]*C[i][2]*exp*derivMult()*(1+.1*resCount('contract'));
-      s.coins+=pay;s.earned+=pay;
-      s.insight+=(Math.log10(1+s.settles.reduce((a,b)=>a+b,0))+1)*exp;
-      if(s.roll[i]&&s.coins>=cCost(i)&&s.ct[i].length<20){s.coins-=cCost(i);s.ctBought++;s.ct[i].push(nowMs+c[2]*1e3);}
-    }
-  });
-  refresh();
+ const now=performance.now(),dt=Math.min((now-last)/1000,1);last=now;
+ earn(cps()*dt);
+ if(s.drills)earn(drillRate()*dt);
+ const er=essRate();if(er)s.essence+=er*dt;
+ if(s.combo>0&&now-s.lastClick>2500)s.combo=0;
+ refresh();
 },250);
-setInterval(save,5000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
-render();
+setInterval(save,5000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});render();
 </script>
 </html>

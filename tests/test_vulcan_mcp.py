@@ -197,3 +197,43 @@ async def test_authenticated_request_identity_reaches_director(monkeypatch) -> N
     assert captured["actor"] == "benedict"
     assert captured["metadata"]["person"] == {"person_id": "beth"}
     assert captured["metadata"]["memory_principal"]["client_subject"] == "family-member:beth"
+
+
+async def test_home_memory_personal_scope_is_derived_from_authenticated_person(monkeypatch) -> None:
+    gateway = VulcanToolGateway()
+    captured = {}
+
+    class Response:
+        def raise_for_status(self): return None
+        def json(self): return {"records": []}
+
+    class Client:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): return None
+        async def get(self, *args, **kwargs):
+            captured.update(kwargs)
+            return Response()
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: Client())
+    token = set_request_identity(GatewayIdentity("benedict", "beth", "family-member:beth"))
+    try:
+        await gateway._home_memory_search({"scope": "personal", "query": "school"})
+    finally:
+        reset_request_identity(token)
+
+    assert captured["params"]["scope"] == "personal:beth"
+    assert captured["headers"]["x-freyja-client-subject"] == "person:beth"
+    assert captured["headers"]["x-freyja-account-owner"] == "beth"
+
+
+async def test_home_memory_rejects_cross_person_private_scope(monkeypatch) -> None:
+    gateway = VulcanToolGateway()
+    token = set_request_identity(GatewayIdentity("benedict", "beth", "family-member:beth"))
+    try:
+        result = await gateway._home_memory_search({"scope": "personal:joe", "query": "bank"})
+    finally:
+        reset_request_identity(token)
+
+    payload = json.loads(result[0].text)
+    assert payload["ok"] is False
+    assert payload["error_code"] == "forbidden"

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a1020">
+  <title>Freyja Creative Studio</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Freyja Creative Studio home"><span class="mark">F</span><span>Freyja <b>Creative Studio</b></span></a>
+    <div class="top-actions">
+      <div class="server"><span id="health-dot"></span><span id="health-text">Checking Vulcan</span></div>
+      <a class="home-button" href="https://atlas.tail3995b4.ts.net:9445/" aria-label="Back to Freyja home"><span aria-hidden="true">←</span> Freyja Home</a>
+      <a class="advanced-button" href="https://atlas.tail3995b4.ts.net:9455/"><span aria-hidden="true">⌘</span> Advanced Mode</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">LOCAL AI CREATION</p>
+      <h1>What do you want to make?</h1>
+      <p>Choose a studio, describe your idea, and Vulcan will create it for you.</p>
+    </section>
+
+    <nav class="choices" aria-label="Creative tools">
+      <button class="choice active" data-kind="image"><span class="choice-icon image-icon">✦</span><span><b>Create Image</b><small>Artwork, photos, and designs</small></span></button>
+      <button class="choice" data-kind="video"><span class="choice-icon video-icon">▶</span><span><b>Create Video</b><small>Short clips from a description</small></span></button>
+      <button class="choice" data-kind="music"><span class="choice-icon music-icon">♫</span><span><b>Create Music</b><small>Instrumentals and complete songs</small></span></button>
+    </nav>
+
+    <section class="workspace">
+      <div class="creator">
+        <div class="section-heading"><div><p class="eyebrow" id="mode-label">IMAGE STUDIO</p><h2 id="form-title">Create an image</h2></div><button id="surprise" class="quiet" type="button">Inspire me</button></div>
+        <form id="create-form">
+          <label for="prompt">Describe what you want</label>
+          <textarea id="prompt" rows="5" maxlength="2000" placeholder="A cozy glass cabin in a snowy pine forest at blue hour, warm light glowing inside…" required></textarea>
+          <div id="lyrics-wrap" class="hidden">
+            <label for="lyrics">Lyrics <span>(optional — leave blank for instrumental)</span></label>
+            <textarea id="lyrics" rows="4" maxlength="4000" placeholder="Add lyrics, or let Freyja create an instrumental track."></textarea>
+          </div>
+          <div id="video-duration-wrap" class="duration-card hidden">
+            <div class="video-mode" role="group" aria-label="Video creation mode">
+              <button class="mode-pill active" id="single-video-mode" type="button">Single Clip</button>
+              <button class="mode-pill" id="long-video-mode" type="button">Long Video</button>
+            </div>
+            <div id="single-video-settings">
+              <div class="duration-heading"><label for="video-seconds">Video length</label><output id="video-duration-output" for="video-seconds">5 seconds</output></div>
+              <input id="video-seconds" class="duration-slider video-slider" type="range" min="2" max="20" step="1" value="5">
+              <div class="range-labels"><span>2 sec</span><span>20 sec</span></div>
+            </div>
+            <div id="long-video-settings" class="hidden">
+              <div class="duration-heading"><label for="total-duration">Finished video length</label><output id="total-duration-output" for="total-duration">1:00</output></div>
+              <input id="total-duration" class="duration-slider video-slider" type="range" min="20" max="120" step="5" value="60">
+              <div class="range-labels"><span>20 sec</span><span>2 min</span></div>
+              <div class="long-options">
+                <label>Segment size<select id="segment-seconds"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="20">20 seconds</option></select></label>
+                <label>Visual flow<select id="video-style"><option value="continuous" selected>Continuous Scene</option><option value="storyboard">Storyboard / Montage</option></select></label>
+              </div>
+              <p><b>Continuous Scene</b> carries the final frame into the next segment. Storyboard creates independent shots.</p>
+            </div>
+          </div>
+          <div id="music-duration-wrap" class="duration-card hidden">
+            <div class="duration-heading"><label for="duration">Music length</label><output id="music-duration-output" for="duration">1:00</output></div>
+            <input id="duration" class="duration-slider music-slider" type="range" min="10" max="600" step="5" value="60">
+            <div class="range-labels"><span>10 sec</span><span>10 min</span></div>
+          </div>
+          <details id="creative-details">
+            <summary>Creative controls</summary>
+            <div class="controls" id="image-controls">
+              <label>Canvas<select id="size"><option value="1024x1024">Square</option><option value="1216x832">Landscape</option><option value="832x1216">Portrait</option></select></label>
+              <label>Things to avoid<input id="negative" value="blurry, low quality, distorted, watermark"></label>
+            </div>
+          </details>
+          <button class="create" id="create-button" type="submit"><span>✦</span><span id="button-text">Create Image</span></button>
+          <p class="hint" id="hint">Generation usually takes under a minute. You can stay on this page while Vulcan works.</p>
+        </form>
+      </div>
+
+      <aside class="result" id="result-panel">
+        <div id="empty-state" class="empty"><span class="empty-icon">✦</span><h3>Your creation will appear here</h3><p>Start with a description on the left.</p></div>
+        <div id="working-state" class="working hidden"><div class="orb"></div><h3 id="working-title">Creating your image…</h3><p id="working-copy">Vulcan is turning your idea into something new.</p><div class="progress"><span></span></div><small>This page can stay open while the job runs.</small></div>
+        <div id="complete-state" class="complete hidden"><div class="result-head"><div><p class="eyebrow">READY</p><h3>Your creation</h3></div><a id="download" class="download" download>Download</a></div><div id="media"></div><button id="make-another" class="quiet full" type="button">Make another</button></div>
+        <div id="error-state" class="error hidden"><span>!</span><h3>That didn’t work</h3><p id="error-copy"></p><button id="try-again" class="quiet" type="button">Try again</button></div>
+      </aside>
+    </section>
+  </main>
+  <footer><span>Runs privately on Vulcan</span><a href="https://atlas.tail3995b4.ts.net:9455/">Advanced workflow editor</a></footer>
+  <script src="/app.js"></script>
+</body>
+</html>

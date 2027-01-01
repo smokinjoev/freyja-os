@@ -1,0 +1,21 @@
+# Merge these keys into ~/.hermes/config.yaml; keep existing values.
+mcp_servers:
+  pi_goal_loop:
+    command: /Users/freyja/freyja-dev/.venv/bin/python
+    args:
+      - /Users/freyja/freyja-dev/ops/hermes/pi-goal-loop/server.py
+    env:
+      PI_GOAL_LOOP_BIN: /opt/homebrew/bin/pi
+      PI_CODING_AGENT_DIR: /Users/freyja/.local/share/hermes-pi-goal-loop/pi-config
+      PI_GOAL_LOOP_PROVIDER: vulcan-qwen4
+      PI_GOAL_LOOP_MODEL: qwen4:35b-a3b-q4_K_M
+      PI_GOAL_LOOP_HOME: /Users/freyja/.local/share/hermes-pi-goal-loop
+      PI_GOAL_LOOP_MAX_WORKERS: "3"
+      PI_GOAL_LOOP_TIMEOUT_SECONDS: "1800"
+      PI_GOAL_LOOP_STALL_SECONDS: "120"
+    timeout: 30
+    connect_timeout: 10
+
+skills:
+  external_dirs:
+    - /Users/freyja/freyja-dev/ops/hermes

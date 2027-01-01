@@ -49,3 +49,4 @@ backups/
 # Private consolidation/recovery state
 .codex-backups/
 *.pre-directory-status-fix
+/deploy/family-dashboard/portal-settings.json

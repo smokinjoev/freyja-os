@@ -67,11 +67,25 @@ server in each `modelSpecs` entry. Use LibreChat's `apiKey` configuration with
 is not applied during startup inspection in the deployed LibreChat version.
 Allow `vulcan-1.tail3995b4.ts.net` under `mcpSettings.allowedDomains`.
 
+LibreChat also exposes a `Vulcan Local` custom endpoint through
+`modelSpecs.addedEndpoints`. It lists the active physical local chat, coding,
+and vision models explicitly for Agent Builder. Model fetching is disabled so
+Nexus cloud-proxy, image, embedding, and retired backup entries do not leak into
+the generic local-model picker.
+
 Credentials live outside Git in mode-0600 files. On Vulcan they are in
 `~/.config/freyja/vulcan-mcp-identities.env` and
 `~/.config/freyja/vulcan-mcp-client-tokens.json`. Atlas has the client-token
 copy at `~/.freyja/vulcan-mcp-client-tokens.json`; LibreChat's active YAML and
 environment file are also mode 0600.
+
+LobeHub uses agent-scoped connectors through a private Atlas identity proxy.
+The proxy reads the existing identity-token bundle and injects exactly one
+LibreChat-class credential for each named agent; LobeHub stores no MCP bearer
+token. Its connector URLs are private Compose-network addresses under
+`http://lobehub-mcp-proxy:8789/mcp/<agent>`. The proxy must not publish a host
+port. LobeHub tool permissions remain `Ask` for `tools.call`, while
+`tools.search` and `tools.profile` may run automatically.
 
 Rollback exports are written before platform changes. The Open WebUI export for
 this rollout is under `backups/openwebui-mcp-per-user-20261221T232030Z` on

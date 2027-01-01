@@ -74,6 +74,21 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
 gateway = VulcanToolGateway(
     GatewayConfig(
         director_url=os.environ.get("FREYJA_VULCAN_MCP_DIRECTOR_URL", "http://127.0.0.1:8512"),
+        coding_status_url=os.environ.get(
+            "FREYJA_VULCAN_MCP_CODING_STATUS_URL",
+            "http://100.115.228.56:8000/agent-runs/api/status",
+        ),
+        shadow_catalog_urls=tuple(
+            url.strip()
+            for url in os.environ.get("FREYJA_VULCAN_MCP_SHADOW_CATALOG_URLS", "").split(",")
+            if url.strip()
+        ),
+        iris_director_url=os.environ.get("FREYJA_VULCAN_MCP_IRIS_DIRECTOR_URL", "http://100.115.228.56:8000"),
+        federated_tool_prefixes=tuple(
+            prefix.strip()
+            for prefix in os.environ.get("FREYJA_VULCAN_MCP_FEDERATED_TOOL_PREFIXES", "").split(",")
+            if prefix.strip()
+        ),
         media_url=os.environ.get("FREYJA_VULCAN_MCP_MEDIA_URL", "http://100.94.80.21:8890"),
         home_memory_url=os.environ.get(
             "FREYJA_VULCAN_MCP_HOME_MEMORY_URL", "http://100.119.235.114:8500/freyja-home-memory"

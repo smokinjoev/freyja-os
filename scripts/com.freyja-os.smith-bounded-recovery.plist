@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.freyja-os.smith-bounded-recovery</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/freyja/freyja-os-canonical-staging/.venv/bin/python</string>
+    <string>/Users/freyja/freyja-os-canonical-staging/scripts/smith-bounded-recovery.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/freyja/freyja-os-canonical-staging</string>
+  <key>StartInterval</key><integer>30</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/Users/freyja/freyja-os-canonical-staging/logs/smith-bounded-recovery.log</string>
+  <key>StandardErrorPath</key><string>/Users/freyja/freyja-os-canonical-staging/logs/smith-bounded-recovery.log</string>
+</dict>
+</plist>
