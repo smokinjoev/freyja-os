@@ -92,7 +92,10 @@ def test_opencode_send_passes_request_timeout(tmp_path: Path, monkeypatch) -> No
     assert submit["timeout_seconds"] == 45
     assert submit["base_url"] == "http://atlas.test"
     assert submit["body"]["tools"]["task"] is False
-    assert submit["body"]["parts"][0]["text"].startswith(PROMPT_GUARDRAILS)
+    prompt = submit["body"]["parts"][0]["text"]
+    assert prompt.startswith("OpenCode safety guardrails: this session runs on Atlas Linux.")
+    assert "Stay inside /home/joe/cloyd-services" in prompt
+    assert "do not restart or recreate services unless requested" in prompt
 
 
 def test_opencode_send_defaults_to_long_first_response_timeout(tmp_path: Path, monkeypatch) -> None:

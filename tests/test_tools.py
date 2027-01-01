@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from freyja.config import settings
 from freyja.main import app
-from freyja.memory.models import AppendMessageRequest, CreateConversationRequest
+from freyja.memory.models import AppendMessageRequest, CreateConversationRequest, MemoryPrincipal
 from freyja.memory.store import MemoryStore, set_store
 from freyja.tools import home_assistant
 from freyja.tools.builtin import _BUILTIN_TOOL_NAMES, register_builtin_tools
@@ -360,6 +360,45 @@ def test_builtin_recall_conversation(registry: ToolRegistry, tmp_path, monkeypat
     assert result.success is True
     assert result.output["conversation_id"] == "conv-1"
     assert result.output["count"] == 1
+
+
+def test_builtin_write_shared_memory(registry: ToolRegistry, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "memory_enabled", True)
+    store = MemoryStore(database_path=str(tmp_path / "tools_memory_write.db"))
+    store.initialize()
+    set_store(store)
+    register_builtin_tools(registry)
+    metadata = {
+        "director_authorized": True,
+        "person": {"person_id": "joe"},
+        "memory_principal": {
+            "client_type": "agent",
+            "client_subject": "family-member:joe",
+            "account_owner": "joe",
+        },
+    }
+    try:
+        result = asyncio_run(
+            registry.execute(
+                ToolExecutionRequest(
+                    tool_name="memory_write_shared",
+                    arguments={
+                        "memory_id": "birthday",
+                        "kind": "fact",
+                        "content": "Joe's birthday is January 2.",
+                        "sensitivity": "private",
+                    },
+                    metadata=metadata,
+                )
+            )
+        )
+        recalled = store.list_shared_memories(MemoryPrincipal(**metadata["memory_principal"]))
+    finally:
+        set_store(None)
+    assert result.success is True
+    assert result.output["saved"] is True
+    assert recalled.memories[0].memory_id == "birthday"
+    assert recalled.memories[0].content == "Joe's birthday is January 2."
 
 
 def test_api_list_tools(client: TestClient, registry: ToolRegistry) -> None:

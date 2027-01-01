@@ -1,0 +1,4 @@
+upstream/
+public-config.json
+*.log
+__pycache__/

@@ -1,0 +1,64 @@
+{
+  "services": {
+    "open-webui": {
+      "image": "ghcr.io/open-webui/open-webui:v0.13.5",
+      "environment": {
+        "AIOHTTP_CLIENT_TIMEOUT": "1800",
+        "AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST": "15",
+        "AIOHTTP_CLIENT_TIMEOUT_OPENAI_MODEL_LIST": "15",
+        "ANONYMIZED_TELEMETRY": "false",
+        "AUXILIARY_EMBEDDING_MODEL": "TaylorAI/bge-micro-v2",
+        "BYPASS_EMBEDDING_AND_RETRIEVAL": "true",
+        "DEFAULT_MODELS": "qwen3.8:27b",
+        "DOCKER": "true",
+        "DO_NOT_TRACK": "true",
+        "ENABLE_API_KEYS": "true",
+        "ENABLE_OLLAMA_API": "true",
+        "ENV": "prod",
+        "GPG_KEY": "7169605F62C751356D054A26A821E680E5FA6305",
+        "HF_HOME": "/app/backend/data/cache/embedding/models",
+        "HOME": "/root",
+        "LANG": "C.UTF-8",
+        "OLLAMA_BASE_URL": "http://host.docker.internal:11434",
+        "OLLAMA_BASE_URLS": "http://host.docker.internal:11434",
+        "OPENAI_API_BASE_URL": "http://model-proxy:8080/v1",
+        "OPENAI_API_KEY": "${OPENAI_API_KEY:?set OPENAI_API_KEY in the deployment environment}",
+        "PATH": "/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "PORT": "8080",
+        "PYTHONUNBUFFERED": "1",
+        "PYTHON_SHA256": "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c",
+        "PYTHON_VERSION": "3.12.16",
+        "RAG_EMBEDDING_ENGINE": "",
+        "RAG_EMBEDDING_MODEL": "",
+        "RAG_EMBEDDING_MODEL_AUTO_UPDATE": "false",
+        "RAG_RERANKING_MODEL": "",
+        "SCARF_NO_ANALYTICS": "true",
+        "SENTENCE_TRANSFORMERS_HOME": "/app/backend/data/cache/embedding/models",
+        "TIKTOKEN_CACHE_DIR": "/app/backend/data/cache/tiktoken",
+        "TIKTOKEN_ENCODING_NAME": "cl100k_base",
+        "USE_AUXILIARY_EMBEDDING_MODEL_DOCKER": "",
+        "USE_CUDA_DOCKER": "false",
+        "USE_CUDA_DOCKER_VER": "cu128",
+        "USE_EMBEDDING_MODEL_DOCKER": "",
+        "USE_OLLAMA_DOCKER": "false",
+        "USE_RERANKING_MODEL_DOCKER": "",
+        "USE_SLIM_DOCKER": "false",
+        "UV_LINK_MODE": "copy",
+        "WEBUI_AUTH": "true",
+        "WEBUI_BUILD_HASH": "b0e6098e940942281d9c83f3529ea117287a3a22",
+        "WEBUI_SECRET_KEY": "${WEBUI_SECRET_KEY:?set WEBUI_SECRET_KEY in the deployment environment}",
+        "WHISPER_MODEL": "base",
+        "WHISPER_MODEL_DIR": "/app/backend/data/cache/whisper/models"
+      },
+      "entrypoint": null,
+      "command": [
+        "bash",
+        "-lc",
+        "python /app/patches/hermes-feedback/patch_openweb_feedback.py && python /app/patches/patch_model_tool_defaults.py && bash start.sh"
+      ],
+      "volumes": [
+        "/home/joe/hermes-family/openweb-feedback:/app/patches/hermes-feedback:ro"
+      ]
+    }
+  }
+}

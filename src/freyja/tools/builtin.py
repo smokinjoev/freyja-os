@@ -5,7 +5,7 @@ from pathlib import Path
 from freyja.memory.store import get_active_store
 from freyja.config import settings
 from freyja.macagent import MacAgentClient, MacAgentOperationRequest
-from freyja.memory.models import MemoryPrincipal
+from freyja.memory.models import MemoryPrincipal, PutSharedMemoryRequest
 from freyja.ollama_client import OllamaClient
 from freyja.openrouter_client import OpenRouterClient
 from freyja.tools.models import ToolDefinition, ToolExecutionRequest, ToolImplementation, ToolRiskLevel
@@ -275,6 +275,7 @@ async def _apple_music_play_query_implementation(request: ToolExecutionRequest) 
             arguments={
                 "query": str(args.get("query") or "music"),
                 "destination": str(args.get("destination") or ""),
+                "url": str(args.get("url") or ""),
             },
             request_id=request.request_id,
             actor=request.actor or "atlas_director",
@@ -398,6 +399,24 @@ async def _memory_recall_shared_implementation(request: ToolExecutionRequest) ->
     return {"memories": memories, "count": len(memories)}
 
 
+async def _memory_write_shared_implementation(request: ToolExecutionRequest) -> dict:
+    principal_data = request.metadata.get("memory_principal")
+    if not isinstance(principal_data, dict):
+        return {"error": "Missing memory principal."}
+    try:
+        principal = MemoryPrincipal(**principal_data)
+        saved = get_active_store().put_shared_memory(
+            principal,
+            PutSharedMemoryRequest(**(request.arguments or {})),
+        )
+    except Exception as exc:
+        return {"error": f"Memory write failed: {type(exc).__name__}"}
+    return {
+        "saved": True,
+        "memory": saved.model_dump(mode="json"),
+    }
+
+
 _BUILTIN_TOOL_NAMES = (
     "system_health",
     "list_models",
@@ -439,6 +458,9 @@ _BUILTIN_TOOL_NAMES = (
     "home_assistant_inventory_changes",
     "home_assistant_control_state",
     "memory_recall_shared",
+    "memory_write_shared",
+    "gmail_inbox_search",
+    "gmail_block_sender_domain",
     "email_reminder_candidates",
     "email_reminder_resolve",
     "email_reminder_apply_feedback",
@@ -488,9 +510,11 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     # These modules depend on connector settings, which in turn import agent
     # policy.  Loading them here avoids a package-import cycle during startup.
     from freyja.tools.email_reminders import register_email_reminder_tools
+    from freyja.tools.gmail_inbox import register_gmail_inbox_tools
     from freyja.tools.scheduled_reminders import register_scheduled_reminder_tools
 
     register_email_reminder_tools(registry)
+    register_gmail_inbox_tools(registry)
     register_scheduled_reminder_tools(registry)
     register_identity_tools(registry)
     register_home_assistant_tools(registry)
@@ -796,7 +820,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="apple_music_play_query",
-            description="Play an Apple Music library query through Iris MacAgent, optionally targeting an AirPlay destination such as HomePods.",
+            description="Play an Apple Music library query or a validated music.apple.com station URL through Iris MacAgent, optionally targeting an AirPlay destination such as HomePods.",
             version="1.0.0",
             input_schema={
                 "type": "object",
@@ -804,6 +828,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
                 "properties": {
                     "query": {"type": "string"},
                     "destination": {"type": "string"},
+                    "url": {"type": "string", "format": "uri"},
                 },
             },
             output_schema={
@@ -813,6 +838,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
                     "track": {"type": "string"},
                     "artist": {"type": "string"},
                     "destination": {"type": "string"},
+                    "url": {"type": "string"},
                 },
             },
             risk_level=ToolRiskLevel.CONTROLLED_WRITE,
@@ -967,6 +993,60 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             tags=["memory", "recall", "shared", "capability"],
         ),
         _memory_recall_shared_implementation,
+    )
+    registry.register(
+        ToolDefinition(
+            name="memory_write_shared",
+            description=(
+                "Persist or update one durable fact, preference, project state, or summary in the "
+                "authenticated family member's scoped memory. Use only when the user asks you to "
+                "remember something or clearly supplies a personal fact for future recall."
+            ),
+            version="1.0.0",
+            input_schema={
+                "type": "object",
+                "required": ["memory_id", "kind", "content"],
+                "properties": {
+                    "memory_id": {
+                        "type": "string",
+                        "description": "Stable lowercase identifier, such as birthday or preferred-name.",
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": ["fact", "preference", "project_state", "summary"],
+                    },
+                    "content": {"type": "string"},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                    "sensitivity": {
+                        "type": "string",
+                        "enum": ["routine", "private", "sensitive"],
+                        "default": "private",
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "description": "Optional ISO-8601 expiration timestamp.",
+                    },
+                    "metadata": {"type": "object"},
+                },
+            },
+            output_schema={
+                "type": "object",
+                "properties": {
+                    "saved": {"type": "boolean"},
+                    "memory": {"type": "object"},
+                },
+            },
+            risk_level=ToolRiskLevel.CONTROLLED_WRITE,
+            host_service="atlas.memory",
+            required_permission="personal:memory.write",
+            confirmation_policy="none",
+            audit_policy="request_result",
+            health="available",
+            enabled=True,
+            timeout_seconds=10,
+            tags=["memory", "remember", "write", "save", "personal", "durable"],
+        ),
+        _memory_write_shared_implementation,
     )
 
 

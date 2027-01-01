@@ -37,6 +37,25 @@ def test_extractor_finds_explicit_action_and_deadline() -> None:
     assert "submit the permission form" in reminders[0].evidence
 
 
+async def test_digest_leaves_unshown_candidates_pending(tmp_path):
+    store = ReminderStore(tmp_path / "reminders.sqlite3")
+    for index in range(3):
+        candidate = ReminderExtractor().extract(_message(
+            message_id=f"message-{index}", subject=f"Task {index}",
+            text="Please pay the invoice by tomorrow at 9 AM.",
+        ))[0]
+        store.add(candidate)
+
+    class Transport:
+        async def send(self, response):
+            assert len(response.text) <= 500
+
+    notifier = EmailReminderNotifier(store=store, transport=Transport(), recipient="+15551234567", max_items=2, max_message_chars=500)
+    result = await notifier.dispatch_pending()
+    assert result["marked_notified"] == 2
+    assert len(store.list_unnotified()) == 1
+
+
 def test_extractor_ignores_dates_without_an_action() -> None:
     extractor = ReminderExtractor()
 
@@ -343,3 +362,89 @@ def test_signal_feedback_applies_multiple_updates_and_learns(tmp_path) -> None:
     assert result.unmatched == []
     assert result.suppressions == ["card member newsletter"]
     assert len(store.list_pending()) == 0
+
+def test_extractor_ignores_promotional_signups_and_event_invites() -> None:
+    extractor = ReminderExtractor(timezone="America/New_York")
+    now = datetime(2026, 11, 13, 12, tzinfo=UTC)
+    messages = [
+        _message(
+            message_id="newsletter-signup",
+            subject="Morning Sun",
+            text="Sign up for our newsletter by November 14, 2026.",
+        ),
+        _message(
+            message_id="hotel-points",
+            subject="Earn 4X Points",
+            text="Complete such stay by January 19, 2027 to earn bonus points.",
+        ),
+        _message(
+            message_id="webinar-invite",
+            subject="RSVP now",
+            text="Register to join us next Wednesday for our webinar.",
+        ),
+    ]
+    assert all(extractor.extract(message, now=now) == [] for message in messages)
+
+
+def test_extractor_keeps_personal_payment_and_form_deadlines() -> None:
+    extractor = ReminderExtractor(timezone="America/New_York")
+    now = datetime(2026, 11, 13, 12, tzinfo=UTC)
+    payment = _message(
+        message_id="card-payment",
+        subject="Card payment due",
+        text="Your credit card payment is due November 14, 2026. Please pay by that date.",
+    )
+    form = _message(
+        message_id="school-form",
+        subject="Permission form",
+        text="Please submit the permission form by November 14, 2026.",
+    )
+    assert len(extractor.extract(payment, now=now)) == 1
+    assert len(extractor.extract(form, now=now)) == 1
+
+def test_llm_classifier_caches_decisions_and_dismisses_old_false_candidate(tmp_path) -> None:
+    message = _message(
+        message_id="newsletter-false-positive",
+        subject="Morning Sun",
+        text="Please complete the promotional registration by October 23, 2026.",
+    )
+    store = ReminderStore(tmp_path / "reminders.sqlite3")
+    from connectors.gmail.reminders import ReminderCandidate
+
+    legacy = ReminderCandidate(
+        candidate_id="legacy-promotional-reminder",
+        message_id=message.message_id,
+        thread_id=message.thread_id,
+        sender=message.sender,
+        subject=message.subject,
+        summary=message.subject,
+        due_at=datetime(2026, 10, 23, 9, tzinfo=UTC),
+        received_at=message.received_at,
+        evidence=message.text,
+    )
+    store.add(legacy)
+
+    class FakeClassifier:
+        calls = 0
+
+        def classify(self, message):
+            self.calls += 1
+            return {
+                "is_personal_action": False,
+                "evidence": "",
+                "due_text": "",
+            }
+
+    classifier = FakeClassifier()
+    scanner = EmailReminderScanner(
+        type("Inbox", (), {"fetch_recent": lambda self, **kwargs: [message]})(),
+        store,
+        ReminderExtractor(classifier=classifier),
+    )
+    first = scanner.scan(now=datetime(2026, 10, 18, 12, tzinfo=UTC))
+    second = scanner.scan(now=datetime(2026, 10, 18, 12, tzinfo=UTC))
+
+    assert first["pending_candidates_dismissed"] == 1
+    assert second["pending_candidates_dismissed"] == 0
+    assert classifier.calls == 1
+    assert store.list_pending() == []

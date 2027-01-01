@@ -650,9 +650,41 @@ def test_macagent_app_music_write_plays_query_after_approval(monkeypatch) -> Non
         "track": "Song",
         "artist": "Artist",
         "destination": "HomePod",
+        "url": "",
     }
     assert "every AirPlay device whose name contains targetDestination" in script.await_args.args[0]
     assert "must match exactly one available device" in script.await_args.args[0]
+
+
+def test_macagent_app_music_write_plays_validated_station_url(monkeypatch) -> None:
+    from freyja.config import settings
+
+    monkeypatch.setattr(settings, "macagent_token", "secret")
+    test_client = TestClient(macagent_app)
+    request = MacAgentOperationRequest(
+        capability="apple.music.write",
+        operation="play_query",
+        arguments={
+            "query": "Apple Music 1",
+            "url": "https://music.apple.com/us/station/apple-music-1/ra.978194965",
+        },
+        request_id="req-music-station",
+        actor="atlas_director",
+        director_authorized=True,
+        approval_granted=True,
+    )
+
+    with patch("freyja.macagent_app._osascript", new=AsyncMock(return_value="playing\tLive Track\tLive Artist")) as script:
+        response = test_client.post(
+            f"/capabilities/{request.capability}",
+            headers={"Authorization": "Bearer secret"},
+            json=request.model_dump(mode="json"),
+        )
+
+    assert response.status_code == 200
+    assert response.json()["output"]["url"] == request.arguments["url"]
+    assert "open location" in script.await_args.args[0]
+    assert request.arguments["url"] in script.await_args.args[0]
 
 
 def test_macagent_app_reads_browser_front_tab(monkeypatch) -> None:

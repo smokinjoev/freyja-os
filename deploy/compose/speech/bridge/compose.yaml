@@ -1,0 +1,19 @@
+name: verant-family-voice
+
+services:
+  speech-bridge:
+    build: .
+    container_name: verant-family-speech-bridge
+    network_mode: host
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      WHISPER_HOST: 127.0.0.1
+      WHISPER_PORT: 10300
+      PIPER_HOST: 127.0.0.1
+      PIPER_PORT: 10200
+      PIPER_JENNY_PORT: 10200
+      PIPER_ALAN_PORT: 10201
+      PIPER_LESSAC_PORT: 10202
+      PIPER_ALBA_PORT: 10203

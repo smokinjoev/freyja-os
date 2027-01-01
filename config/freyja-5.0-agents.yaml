@@ -48,7 +48,7 @@ agents:
     display_name: Benedict
     owner: person:beth
     home_machine: atlas
-    memory: [person:beth, family, system]
+    memory: [person:beth, system]
     mcp_tool_grants:
       - browser.control
       - calendar.read

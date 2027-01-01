@@ -1,117 +1,309 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#111b30">
-<title>Freyja · Family Home</title>
-<style>
-:root{color-scheme:dark;--bg:#101827;--panel:#19263a;--line:#34445d;--text:#f2f6ff;--muted:#b5c3d8;--accent:#a9caff;--mint:#88dfc7}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
-a{color:var(--accent)}button,input{font:inherit}button,a{touch-action:manipulation}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
-.shell{max-width:1440px;margin:auto;display:grid;grid-template-columns:245px minmax(0,1fr);min-height:100vh}
-aside{padding:28px 18px;border-right:1px solid var(--line);background:#131e30}
-.brand{display:flex;align-items:center;gap:12px;color:var(--text);text-decoration:none;margin:0 0 36px;padding:4px}
-.logo{width:43px;height:43px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(135deg,#a9caff,#88dfc7);color:#102036;font-size:25px;font-weight:750}
-.brand b{font-size:22px;letter-spacing:-.04em}.brand small{display:block;color:var(--muted);font-size:12px}
-nav{display:grid;gap:6px}.navlink{display:flex;align-items:center;gap:12px;padding:11px 13px;text-decoration:none;color:var(--muted);border-radius:11px;font-weight:550}
-.navlink[aria-current=page],.navlink:hover{background:#243653;color:var(--text)}.navlink[aria-current=page]{box-shadow:inset 3px 0 var(--accent)}
-.glyph{width:26px;text-align:center;font-size:21px;line-height:1}.aside-note{color:var(--muted);font-size:13px;margin:30px 12px}
-main{min-width:0;padding:32px clamp(20px,4vw,64px) 56px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:30px;flex-wrap:wrap}
-.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700;color:var(--mint)}
-.identity{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:6px 12px}
-.hero{padding:clamp(24px,4vw,48px);border:1px solid #3c5474;border-radius:24px;background:radial-gradient(ellipse at 95% 0%,#304d68,transparent 55%),linear-gradient(120deg,#1e304a,#182438);margin-bottom:28px}
-h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2.1rem,4.8vw,4rem);line-height:1.08;letter-spacing:-.055em;margin:10px 0 14px}h2{font-size:1.45rem;letter-spacing:-.025em;margin-bottom:8px}h3{font-size:1.13rem;margin-bottom:5px}
-p{color:var(--muted)}.hero p{max-width:620px;font-size:1.08rem;margin-bottom:20px}
-.primary{display:inline-block;background:var(--accent);color:#102036;padding:11px 19px;border-radius:11px;font-weight:700;text-decoration:none}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:15px;margin:15px 0 30px}
-.card{display:flex;flex-direction:column;align-items:flex-start;border:1px solid var(--line);background:var(--panel);border-radius:17px;padding:20px;text-decoration:none;color:var(--text);min-height:160px}
-a.card:hover{border-color:var(--accent);background:#20314a}.card .icon{font-size:25px;width:43px;height:43px;display:grid;place-items:center;border-radius:12px;background:#263a55;margin-bottom:14px}
-.card p{font-size:14px;margin:0 0 12px}.card .go{margin-top:auto;color:var(--accent);font-weight:650;font-size:14px}
-.search{display:flex;gap:10px;align-items:center;margin:0 0 25px}.search input{width:100%;background:#131e30;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 15px}
-.back{display:inline-block;margin-bottom:18px;text-decoration:none}.intro{max-width:720px}.notice{border:1px solid var(--line);background:var(--panel);padding:18px;border-radius:14px;margin-bottom:16px}
-footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:18px;margin-top:30px}
-[hidden]{display:none!important}
-@media(max-width:760px){.shell{display:block}aside{padding:13px 16px 8px;border-right:0;border-bottom:1px solid var(--line)}.brand{margin:0 0 12px}.logo{width:36px;height:36px;font-size:20px}.brand b{font-size:19px}nav{display:flex;overflow-x:auto;gap:5px;padding-bottom:4px}.navlink{white-space:nowrap;padding:9px 10px;font-size:14px;gap:6px}.navlink[aria-current=page]{box-shadow:inset 0 -3px var(--accent)}.glyph{font-size:17px;width:19px}.aside-note{display:none}main{padding:20px 16px 40px}.top{margin-bottom:18px}.hero{border-radius:18px}.grid{gap:10px}.card{min-height:130px}}
-@media(prefers-reduced-motion:no-preference){a.card{transition:background .15s,border-color .15s}}
-</style>
-</head>
-<body>
-<div class="shell">
-<aside>
-<a class="brand" href="#home"><span class="logo" aria-hidden="true">F</span><span><b>Freyja</b><small>Family Home</small></span></a>
-<nav aria-label="Main navigation" id="navigation"></nav>
-<p class="aside-note">Your private family starting point.</p>
-</aside>
-<main>
-<div class="top"><span class="eyebrow">Family Home</span><span class="identity" id="identity">Private network</span></div>
-<div class="search"><input id="search" type="search" placeholder="Find a service…" aria-label="Find a service"></div>
-<div id="content" aria-live="polite"></div>
-<footer>Keep passwords and access codes private. Service sign-ins are managed by each service.</footer>
-</main>
-</div>
-<script>
-const sections = [
- {id:'chat',name:'Talk to Freyja',icon:'✦',description:'Chat with Freyja and the household assistants.',items:[
-  {name:'Family chat',icon:'💬',description:'Open LibreChat to talk with Freyja and available assistants.',url:'http://100.119.235.114:3080/'}]},
- {id:'home-controls',name:'Home',icon:'⌂',description:'View your home and its connected devices.',items:[
-  {name:'Home Assistant',icon:'🏠',description:'See home status and use your authorized device controls.',url:'http://100.119.235.114:8123/'}]},
- {id:'files',name:'Files & documents',icon:'▤',description:'Find shared files and household paperwork.',items:[
-  {name:'Nextcloud',icon:'📁',description:'Open your private files and shared folders.',url:'http://100.119.235.114:8080/'},
-  {name:'Paperless',icon:'📄',description:'Search the household document archive.',url:'http://100.119.235.114:8777/'}]},
- {id:'help',name:'Help',icon:'?',description:'Get connected and learn how to sign in.'},
- {id:'admin',name:'Administration',icon:'⚙',description:'Operator tools for maintaining Freyja.',admin:true,items:[
-  {name:'Director API',icon:'⚙',description:'Routing and channel policy API documentation.',url:'http://100.94.80.21:8512/docs'},
-  {name:'Iris Core API',icon:'⚙',description:'Apple bridge and tool authority API documentation.',url:'http://100.115.228.56:8510/docs'},
-  {name:'Agent Smith Monitor',icon:'▤',description:'Review job and runtime status.',url:'http://100.115.228.56:8000/agent-runs'},
-  {name:'Open WebUI',icon:'◈',description:'Compatibility model portal.',url:'http://100.119.235.114:3001/'},
-  {name:'LobeHub',icon:'◈',description:'Compatibility and evaluation portal.',url:'http://100.119.235.114:3210/'}]}
-];
-let session = null;
-const content=document.getElementById('content'), nav=document.getElementById('navigation'), search=document.getElementById('search');
-function element(tag, cls, text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
-function link(cls,href,text){const a=element('a',cls,text);a.href=href;return a}
-function visible(){return sections.filter(s=>!s.admin||session?.role==='admin')}
-function card(title,icon,description,url,action,external=false){
- const a=link('card',url);if(external){a.target='_blank';a.rel='noopener noreferrer'}
- a.append(element('span','icon',icon),element('h3','',title),element('p','',description),element('span','go',action));return a;
-}
-function render(){
- const query=search.value.trim().toLowerCase();
- const id=location.hash.slice(1)||'home';
- nav.replaceChildren();
- for(const s of [{id:'home',name:'Start',icon:'⌂'},...visible()]){
-  const a=link('navlink','#'+s.id);a.append(element('span','glyph',s.icon),element('span','',s.name));if(id===s.id)a.setAttribute('aria-current','page');nav.append(a);
- }
- content.replaceChildren();
- if(query){
-  content.append(element('h2','','Search results'));const grid=element('div','grid');
-  for(const s of visible())for(const i of s.items||[])if((s.name+' '+i.name+' '+i.description).toLowerCase().includes(query))grid.append(card(i.name,i.icon,i.description,i.url,'Open service ↗',true));
-  content.append(grid);if(!grid.children.length)content.append(element('p','','No matching services. Try chat, home, or files.'));return;
- }
- if(id==='home'){
-  const hero=element('div','hero');hero.append(element('span','eyebrow','Welcome'),element('h1','',session?.name?'Hello, '+session.name:'Your family space'),element('p','','Talk with Freyja, check your home, and find your files from one place.'),link('primary','#chat','Talk to Freyja'));content.append(hero,element('h2','','Explore your family tools'));
-  const grid=element('div','grid');for(const s of visible().filter(s=>!s.admin))grid.append(card(s.name,s.icon,s.description,'#'+s.id,'Explore →'));content.append(grid);return;
- }
- const s=visible().find(s=>s.id===id);
- content.append(link('back','#home','← Back to start'));
- if(!s){content.append(element('h2','','Page unavailable'),element('p','','Choose a section from the navigation.'));return}
- content.append(element('h1','',s.name),element('p','intro',s.description));
- if(s.id==='help'){
-  for(const [title,body] of [
-   ['Connect securely','Connect your device to the family Tailscale network. Use your own approved Tailscale account.'],
-   ['Sign in once on your device','The secure portal can recognize your Tailscale identity. Each linked service may ask you to sign in separately the first time. Use your device’s password manager where available.'],
-   ['Need access?','Ask the family administrator to approve your account. Never share passwords or one-time codes in chat.']
-  ]){const box=element('div','notice');box.append(element('h3','',title),element('p','',body));content.append(box)}return;
- }
- const grid=element('div','grid');for(const i of s.items||[])grid.append(card(i.name,i.icon,i.description,i.url,'Open service ↗',true));content.append(grid);
-}
-window.addEventListener('hashchange',()=>{search.value='';render();window.scrollTo(0,0)});
-search.addEventListener('input',render);render();
-fetch('./api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
- if(!data||!data.name)return;session=data;document.getElementById('identity').textContent=data.name+' · Connected';render();
-}).catch(()=>{});
-</script>
-</body>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Freyja Family Portal</title>
+    <style>
+      :root { color-scheme: light; --bg: #f7f5ef; --panel: #ffffff; --line: #e4e1d8; --text: #24332e; --muted: #66736e; --accent: #287a5b; --accent-dark: #185940; --warm: #f2b861; --soft: #eaf4ef; }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body { margin: 0; min-height: 100vh; font: 16px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+      body::before { position: fixed; inset: 0 0 auto; height: 520px; z-index: -1; content: ""; background: radial-gradient(circle at 82% 12%, #f7d9a6 0, transparent 28%), linear-gradient(135deg, #eaf4ef 0%, #f8f6ef 62%); }
+      main { max-width: 1240px; margin: auto; padding: 24px 24px 64px; }
+      header { margin-bottom: 34px; padding: 0 0 40px; }
+      .topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+      .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: -.02em; }
+      .brand-mark { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 13px; color: white; background: var(--accent); box-shadow: 0 8px 20px #287a5b38; }
+      .topnav { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+      .topnav a, .topnav button { margin: 0; padding: 9px 12px; border: 0; border-radius: 10px; color: var(--muted); background: transparent; font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; }
+      .topnav a:hover, .topnav a:focus-visible, .topnav button:hover, .topnav button:focus-visible, .topnav button[aria-expanded="true"] { color: var(--accent-dark); background: #ffffffa8; outline: none; transform: none; box-shadow: none; }
+      .hero { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, .6fr); gap: 44px; align-items: center; padding: 56px 54px; overflow: hidden; border: 1px solid #dfe9e3; border-radius: 30px; background: #ffffffd9; box-shadow: 0 24px 70px #38544718; backdrop-filter: blur(10px); }
+      .eyebrow { margin: 0 0 14px; color: var(--accent); font-size: .78rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+      h1 { max-width: 780px; margin: 0; font-size: clamp(2.5rem, 5vw, 4.8rem); line-height: 1.02; letter-spacing: -.055em; }
+      .hero-copy { max-width: 660px; margin: 20px 0 0; color: var(--muted); font-size: 1.08rem; }
+      .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+      .hero-actions a { margin: 0; padding: 12px 18px; border-radius: 999px; font-weight: 800; }
+      .hero-actions .primary { border-color: var(--accent); color: white; background: var(--accent); }
+      .hero-actions .primary:hover, .hero-actions .primary:focus-visible { color: white; background: var(--accent-dark); }
+      .hero-note { padding: 24px; border-radius: 22px; color: #f5fff9; background: linear-gradient(145deg, var(--accent-dark), #287a5b); box-shadow: 0 18px 38px #18594035; }
+      .hero-note strong { display: block; color: white; font-size: 1.25rem; }
+      .hero-note span { display: block; margin-top: 8px; color: #d8eee4; font-size: .9rem; }
+      header .portal-addresses { max-width: none; margin: 16px 8px 0; color: #74807b; font: .74rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+      section { min-height: 0; padding: 28px; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); box-shadow: 0 12px 35px #3854470d; }
+      h2 { margin: 0 0 6px; font-size: 1.3rem; letter-spacing: -.025em; }
+      section > p { margin: 0 0 20px; color: var(--muted); font-size: .93rem; }
+      a { display: block; margin: 10px 0; padding: 13px 14px; border: 1px solid var(--line); border-radius: 13px; color: var(--text); text-decoration: none; background: #fbfcfa; transition: .18s ease; }
+      a:hover, a:focus-visible { border-color: #9ac4b3; background: var(--soft); outline: none; transform: translateY(-2px); box-shadow: 0 8px 20px #287a5b12; }
+      a strong { display: block; color: var(--accent); }
+      a span { display: block; margin-top: 2px; color: var(--muted); font-size: .82rem; }
+      a .ip-addresses { margin-top: 6px; color: #75827d; font: .72rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+      .service-item { margin: 10px 0; padding: 13px 14px; border: 1px solid var(--line); border-radius: 13px; background: #fbfcfa; transition: .18s ease; }
+      .service-item:hover, .service-item:focus-within { border-color: #9ac4b3; background: var(--soft); transform: translateY(-2px); }
+      .service-item > a { margin: 0; padding: 0; border: 0; background: none; }
+      .service-item > a:hover, .service-item > a:focus-visible { background: none; transform: none; }
+      .service-item .ip-addresses { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 7px; }
+      .service-item .ip-addresses a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: #75827d; font: inherit; text-decoration: underline; }
+      .service-item .ip-addresses a:hover, .service-item .ip-addresses a:focus-visible { color: var(--accent); background: none; transform: none; }
+      .opencodex-workspace { grid-column: 1 / -1; border-color: #b7d5c8; background: linear-gradient(135deg, #f0f8f4 0%, #fff 72%); }
+      .settings-panel { grid-column: 1 / -1; border-color: #d7cba9; background: linear-gradient(135deg, #fffaf0, #fff); }
+      .settings-panel[hidden] { display: none; }
+      .settings-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .settings-group { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+      .settings-group h3 { margin: 0 0 8px; font-size: .95rem; }
+      .settings-group .ip-addresses { margin: 0; }
+      .mode-switch { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 2px 0 16px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: #edf0ec; }
+      .mode-switch button { min-width: 120px; padding: 10px 18px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; font: inherit; font-weight: 700; cursor: pointer; transition: .15s ease; }
+      .mode-switch button:hover, .mode-switch button:focus-visible { color: var(--text); outline: 2px solid var(--accent); outline-offset: -2px; }
+      .mode-switch button[aria-selected="true"] { color: white; background: var(--accent); box-shadow: 0 5px 18px #287a5b2f; }
+      .mode-panel { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 14px; align-items: stretch; }
+      .mode-launch, .mode-logs { margin: 0; min-height: 112px; display: flex; flex-direction: column; justify-content: center; }
+      .mode-launch strong, .mode-logs strong { font-size: 1.08rem; }
+      .mode-hint { margin: 13px 0 0; color: #75827d; font: .78rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .morning-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+      .morning-links a { margin: 0; }
+      header .portal-addresses a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
+      footer { margin-top: 34px; padding: 24px 8px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; text-align: center; }
+      footer a { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); }
+      @media (max-width: 900px) { .hero { grid-template-columns: 1fr; padding: 40px 32px; } .hero-note { display: none; } .grid { grid-template-columns: 1fr; } .opencodex-workspace, .settings-panel { grid-column: auto; } .settings-links { grid-template-columns: 1fr; } .mode-panel { grid-template-columns: 1fr; } .mode-switch { display: grid; } }
+      @media (max-width: 620px) { main { padding: 12px 14px 44px; } .topbar { min-height: 64px; } .topnav a:not(:last-child) { display: none; } .hero { padding: 34px 22px; border-radius: 22px; } h1 { font-size: clamp(2.35rem, 13vw, 3.5rem); } section { padding: 22px; border-radius: 18px; } .mode-switch { width: 100%; } .mode-switch button { min-width: 0; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="topbar">
+          <div class="brand"><span class="brand-mark" aria-hidden="true">F</span><span>Freyja Family</span></div>
+          <nav class="topnav" aria-label="Portal navigation">
+            <a target="_blank" rel="noopener noreferrer" href="http://10.1.10.59:8088/#workspace">Home Workspace</a>
+            <a target="_blank" rel="noopener noreferrer" href="#home-status-title">Home Status</a>
+            <a target="_blank" rel="noopener noreferrer" href="#agents-chat-title">Agents &amp; Chat</a>
+            <a target="_blank" rel="noopener noreferrer" href="#files-work-title">Files &amp; Work</a>
+            <a target="_blank" rel="noopener noreferrer" href="#coding-title">Coding</a>
+            <a target="_blank" rel="noopener noreferrer" href="#projects-title">Games &amp; Projects</a>
+            <button id="settings-tab" type="button" aria-expanded="false" aria-controls="settings-panel">Settings</button>
+          </nav>
+        </div>
+        <div class="hero">
+          <div>
+            <p class="eyebrow">Your private family hub</p>
+            <h1>Verant Family Landing Page</h1>
+            <p class="hero-copy">A simple home for everyday tools, shared services, creative projects, and the family’s AI helpers.</p>
+            <div class="hero-actions">
+              <a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:8000/agent-runs/hermes">Agent Monitor</a>
+              <a class="primary" target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9456/">Liam’s OpenCode</a>
+              <a class="primary" target="_blank" rel="noopener noreferrer" href="#morning-start-title">Start your day</a>
+              <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9447/">Open Real time voice and chat (LibreChat)</a>
+            </div>
+          </div>
+          <div class="hero-note">
+            <strong>Welcome home.</strong>
+            <span>Private, useful, and built for the whole family.</span>
+          </div>
+        </div>
+        <p class="portal-addresses">Secure family entrance · <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9445/">VPN</a></p>
+      </header>
+      <div class="grid">
+        <section class="opencodex-workspace" aria-labelledby="opencodex-workspace-title">
+          <h2 id="opencodex-workspace-title">Quick Chat &amp; Quick Code</h2>
+          <p>Choose what you want to do, then launch the right interface. You can change modes here at any time.</p>
+          <div class="mode-switch" role="tablist" aria-label="OpenCodex mode">
+            <button id="mode-chat" type="button" role="tab" aria-selected="true" aria-controls="opencodex-launch">Quick Chat</button>
+            <button id="mode-code" type="button" role="tab" aria-selected="false" aria-controls="opencodex-launch">Quick Code</button>
+          </div>
+          <div class="mode-panel">
+            <a id="opencodex-launch" class="mode-launch" target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9447/">
+              <strong id="opencodex-launch-title">Quick Chat</strong>
+              <span id="opencodex-launch-description">Talk or type with the family agent assigned to your account.</span>
+            </a>
+          </div>
+          <p id="opencodex-mode-hint" class="mode-hint">Chat · Real time voice and chat (LibreChat) · your family sign-in selects the right agent</p>
+        </section>
+        <section aria-labelledby="morning-start-title">
+          <h2 id="morning-start-title">Morning Start</h2>
+          <p>Quick launch pad for the daily routine.</p>
+          <div class="morning-links">
+            <a id="morning-ha" target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/"><strong>Home Assistant</strong><span>Home controls and status</span></a>
+            <a id="morning-brewpi" target="_blank" rel="noopener noreferrer" href="http://10.1.10.100/"><strong>BrewPi</strong><span>Fermentation controller</span></a>
+            <a id="morning-chat" target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9447/"><strong>Real time voice and chat (LibreChat)</strong><span>Talk or type with the family agents</span></a>
+            <a id="morning-creative" target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9454/"><strong>AI Creative Studio</strong><span>Create images and videos locally on Vulcan</span></a>
+          </div>
+        </section>
+        <section aria-labelledby="home-status-title">
+          <h2 id="home-status-title">Home Status</h2>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://10.1.10.59:8088/#workspace"><strong>Home Workspace</strong><span>Local dashboards, Freyja Family calendar, Atlanta roads and home controls</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.59:8088/#family">LAN: Freyja Family dashboard</a></div>
+          </div>
+
+          <p>Home Assistant requires sign-in, so live entity status is not embedded here. Use the links below.</p>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/"><strong>Home Assistant (Atlanta)</strong><span>Sign in to see live home status</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="http://10.1.10.78:8123/">LAN: 10.1.10.78</a><a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:8123/">Tailscale: 100.119.235.114</a></div>
+          </div>
+        </section>
+        <section aria-labelledby="agents-chat-title">
+          <h2 id="agents-chat-title">Agents &amp; Chat</h2>
+          <p>Talk or type with a named family agent in the same conversation.</p>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9447/"><strong>Real time voice and chat (LibreChat)</strong><span>Freyja, Cloyd, Benedict, Agent 47, and JennaCide</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9447/">VPN</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net/"><strong>Open WebUI</strong><span>Compatibility model portal</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net/">VPN</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9448/"><strong>LobeHub</strong><span>Compatibility and evaluation portal</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9448/">VPN</a></div>
+          </div>
+        </section>
+
+        <section aria-labelledby="files-work-title">
+          <h2 id="files-work-title">Files &amp; Work</h2>
+          <p>Shared files, documents, and focused family workspaces.</p>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9449/"><strong>Nextcloud</strong><span>Private files and sharing</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9449/">VPN</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9450/"><strong>Paperless</strong><span>Household document archive</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9450/">VPN</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9452/paralegal"><strong>Benedict Paralegal Enclave</strong><span>Private matters and document review workspace</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9452/paralegal">VPN</a></div>
+          </div>
+        </section>
+        <section aria-labelledby="coding-title">
+          <h2 id="coding-title">Coding</h2>
+          <p>Family coding workspaces and tools.</p>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:8000/agent-runs/hermes"><strong>Code Status</strong><span>Agent task monitor</span></a>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9453/smith-code/"><strong>Standalone Smith</strong><span>Hermes Smith · persistent coding session · family sign-in</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9453/smith-code/">VPN</a> · <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:7682/smith-code/">Direct Tailscale terminal</a></div>
+          </div>
+          <div class="service-item">
+            <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9446/"><strong>Quick Code</strong><span>OpenCode protected by the Verant Family front door</span></a>
+            <div class="ip-addresses"><a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9446/">VPN</a></div>
+          </div>
+        </section>
+        <section>
+          <h2>Agent 47 Coding</h2>
+          <p>Open Coding Workspaces in OpenWebUI and select Agent 47 Claude Code. Run <code>claude</code> to sign in with your own subscription.</p>
+          <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net/">OpenWebUI workspace</a>
+          <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9456/">Liam’s OpenCode</a>
+        </section>
+        <section aria-labelledby="projects-title">
+          <h2 id="projects-title">Games &amp; Projects</h2>
+          <p>Games and tools built for the family.</p>
+          <a href="https://atlas.tail3995b4.ts.net:9454/" target="_blank" rel="noopener noreferrer"><strong>AI Creative Studio</strong><span>Create images, video, and audio in ComfyUI on Vulcan · protected by Verant Family sign-in</span></a>
+          <a href="/coin-forge.html" target="_blank" rel="noopener noreferrer"><strong>Play Coin Forge</strong><span>Touch-friendly incremental clicker · 60 levels and 6 prestige layers</span></a>
+          <a href="/derivative-clicker-3.html?v=3" target="_blank" rel="noopener noreferrer"><strong>Derivative Clicker 3</strong><span>8 derivative layers + parallel integral points · by Freyja</span></a>
+          <a href="/coin-forge-v2.html" target="_blank" rel="noopener noreferrer"><strong>Play Coin Forge II (v2 — Smith build)</strong><span>No levels · exponential notation · 6 cross-coupled parallel systems (forge, taps, drills, alchemy, transmutation, prestige) · prestige that bites (×1.15/ingot, milestone methods at 10 &amp; 50) · bought upgrades vanish</span></a>
+          <a href="/calculator.py" target="_blank" rel="noopener noreferrer"><strong>Python Calculator</strong><span>Simple expression calculator · safe evaluator (no eval) · numbers, + - * / // % **, sqrt, sin, cos, tan, log, exp, pi, e · download and run with python3</span></a>
+        </section>
+        <section id="settings-panel" class="settings-panel" aria-labelledby="settings-title" hidden>
+          <h2 id="settings-title">Settings &amp; Technical Links</h2>
+          <p>Network addresses, API documentation, downloads, and advanced service links.</p>
+          <div id="settings-links" class="settings-links">
+            <div class="settings-group">
+              <h3>Family account</h3>
+              <a target="_blank" rel="noopener noreferrer" href="https://atlas.tail3995b4.ts.net:9444/if/user/#/settings"><strong>Family Account &amp; Security</strong><span>Change your password, enroll Google Authenticator, and manage recovery credentials.</span></a>
+            </div>
+            <div class="settings-group">
+              <h3>Administration</h3>
+              <a target="_blank" rel="noopener noreferrer" href="http://100.119.235.114:7681/terminal/"><strong>Atlas Terminal</strong><span>Private maintenance and recovery shell.</span></a>
+              <a target="_blank" rel="noopener noreferrer" href="http://100.94.80.21:8512/docs"><strong>Freyja Director API</strong><span>Vulcan routing and channel-policy service.</span></a>
+              <a target="_blank" rel="noopener noreferrer" href="http://100.115.228.56:8510/docs"><strong>Iris Core API</strong><span>Tool authority, MacAgent, and Apple bridge.</span></a>
+            </div>
+          </div>
+        </section>
+      </div>
+      <footer>Need help operating the system? Read the <a target="_blank" rel="noopener noreferrer" href="https://github.com/smokinjoev/freyja-os/blob/main/OPS_MANUAL.txt">Freyja Ops Manual</a>. Do not put passwords, tokens, or private data into chat.</footer>
+    </main>
+    <script>
+      (function () {
+        var modes = {
+          chat: {
+            href: "https://atlas.tail3995b4.ts.net:9447/",
+            title: "Quick Chat",
+            description: "Talk or type with the family agent assigned to your account.",
+            hint: "Chat · Real time voice and chat (LibreChat) · your family sign-in selects the right agent"
+          },
+          code: {
+            href: "https://atlas.tail3995b4.ts.net:9446/",
+            title: "Quick Code",
+            description: "Start a coding task in OpenCode using the OpenCodex provider.",
+            hint: "Code · OpenCode · choose vulcan-ollama/qwen3-coder-next:q4_K_M for local or gpt-5.6-sol for cloud"
+          }
+        };
+        var launch = document.getElementById("opencodex-launch");
+        var title = document.getElementById("opencodex-launch-title");
+        var description = document.getElementById("opencodex-launch-description");
+        var hint = document.getElementById("opencodex-mode-hint");
+        var chat = document.getElementById("mode-chat");
+        var code = document.getElementById("mode-code");
+        function select(mode) {
+          var selected = modes[mode];
+          chat.setAttribute("aria-selected", mode === "chat" ? "true" : "false");
+          code.setAttribute("aria-selected", mode === "code" ? "true" : "false");
+          launch.href = selected.href;
+          title.textContent = selected.title;
+          description.textContent = selected.description;
+          hint.textContent = selected.hint;
+        }
+        chat.addEventListener("click", function () { select("chat"); });
+        code.addEventListener("click", function () { select("code"); });
+      }());
+      (function () {
+        var settingsTab = document.getElementById("settings-tab");
+        var settingsPanel = document.getElementById("settings-panel");
+        var settingsLinks = document.getElementById("settings-links");
+
+        function addGroup(titleText, content) {
+          var group = document.createElement("div");
+          var title = document.createElement("h3");
+          group.className = "settings-group";
+          title.textContent = titleText;
+          group.appendChild(title);
+          group.appendChild(content);
+          settingsLinks.appendChild(group);
+        }
+
+        Array.prototype.slice.call(document.querySelectorAll(".service-item")).forEach(function (item) {
+          var label = item.querySelector("strong");
+          if (label && / API$/.test(label.textContent)) settingsLinks.appendChild(item);
+        });
+
+        var portalAddresses = document.querySelector(".portal-addresses");
+        if (portalAddresses) addGroup("Portal addresses", portalAddresses);
+
+        var calculator = document.querySelector('a[href="/calculator.py"]');
+        if (calculator) addGroup("Downloads", calculator);
+
+        Array.prototype.slice.call(document.querySelectorAll(".ip-addresses a, .portal-addresses a")).forEach(function (address) {
+          address.textContent = /^LAN\b/.test(address.textContent.trim()) ? "local" : "VPN";
+        });
+
+        settingsTab.addEventListener("click", function () {
+          var willOpen = settingsPanel.hidden;
+          settingsPanel.hidden = !willOpen;
+          settingsTab.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          if (willOpen) settingsPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }());
+      (function () {
+        Array.prototype.slice.call(document.querySelectorAll('a[href]')).forEach(function (link) {
+          var href = link.getAttribute("href") || "";
+          if (href.charAt(0) === "#") return;
+          link.setAttribute("target", "_blank");
+          link.setAttribute("rel", "noopener noreferrer");
+        });
+      }());
+    </script>
+  </body>
 </html>

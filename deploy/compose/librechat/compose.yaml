@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     user: "${UID:-1000}:${GID:-1000}"
     ports:
-      - "${LIBRECHAT_BIND_IP:-0.0.0.0}:${PORT:-3080}:${PORT:-3080}"
+      - "${LIBRECHAT_BIND_IP:-127.0.0.1}:${PORT:-3080}:${PORT:-3080}"
     depends_on:
       - mongodb
       - meilisearch
@@ -23,6 +23,20 @@ services:
       RAG_API_URL: http://rag_api:${RAG_PORT:-8000}
       NO_PROXY: localhost,127.0.0.1,::1,mongodb,meilisearch,rag_api,vectordb,host.docker.internal,100.64.0.0/10
       no_proxy: localhost,127.0.0.1,::1,mongodb,meilisearch,rag_api,vectordb,host.docker.internal,100.64.0.0/10
+      DOMAIN_CLIENT: ${DOMAIN_CLIENT:-http://localhost:3080}
+      DOMAIN_SERVER: ${DOMAIN_SERVER:-http://localhost:3080}
+      ALLOW_SOCIAL_LOGIN: ${ALLOW_SOCIAL_LOGIN:-false}
+      ALLOW_SOCIAL_REGISTRATION: ${ALLOW_SOCIAL_REGISTRATION:-false}
+      OPENID_ISSUER: ${OPENID_ISSUER:-}
+      OPENID_CLIENT_ID: ${OPENID_CLIENT_ID:-}
+      OPENID_CLIENT_SECRET: ${OPENID_CLIENT_SECRET:-}
+      OPENID_SESSION_SECRET: ${OPENID_SESSION_SECRET:-}
+      OPENID_CALLBACK_URL: ${OPENID_CALLBACK_URL:-/oauth/openid/callback}
+      OPENID_SCOPE: ${OPENID_SCOPE:-openid profile email}
+      OPENID_BUTTON_LABEL: ${OPENID_BUTTON_LABEL:-Sign in with Freyja}
+      OPENID_AUTO_REDIRECT: ${OPENID_AUTO_REDIRECT:-false}
+      OPENID_GENERATE_NONCE: ${OPENID_GENERATE_NONCE:-true}
+      OPENID_USE_END_SESSION_ENDPOINT: ${OPENID_USE_END_SESSION_ENDPOINT:-true}
     env_file:
       - .env
     volumes:
@@ -49,7 +63,7 @@ services:
     depends_on:
       - api
     ports:
-      - "${LIBRECHAT_BIND_IP:-0.0.0.0}:${ADMIN_PANEL_PORT:-3090}:3000"
+      - "${LIBRECHAT_BIND_IP:-127.0.0.1}:${ADMIN_PANEL_PORT:-3090}:3000"
     environment:
       PORT: 3000
       SESSION_SECRET: ${ADMIN_PANEL_SESSION_SECRET}

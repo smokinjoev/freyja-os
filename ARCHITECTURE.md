@@ -1,7 +1,7 @@
 # Freyja-OS Architecture
 
 **Version:** 0.2 Rev 2  
-**Status:** Rev 2 authoritative architecture baseline  
+**Status:** Historical Rev 2 design; active runtime superseded by the [Hermes baseline](docs/HERMES_BASELINE.md) on 2026-11-29.
 **Primary owner:** Joe  
 **Project:** Freyja-OS
 

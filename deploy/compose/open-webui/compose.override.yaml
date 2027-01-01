@@ -1,0 +1,10 @@
+services:
+  open-webui:
+    ports: !override
+      - 127.0.0.1:3001:8080
+    env_file:
+      - /home/joe/cloyd-services/authentik/open-webui-oidc.env
+    environment:
+      SSL_CERT_FILE: /etc/ssl/certs/verant-family-ca-bundle.crt
+    volumes:
+      - /home/joe/cloyd-services/authentik/tls/combined-ca.crt:/etc/ssl/certs/verant-family-ca-bundle.crt:ro

@@ -10,7 +10,7 @@ from freyja.foundation_models import (
     PersistentAgent,
     SecurityDomainId,
 )
-from freyja.foundation_seed import PARALEGAL_ENCLAVE_DOMAIN
+from freyja.foundation_seed import PARALEGAL_ENCLAVE_DOMAIN, PERSISTENT_AGENTS
 from freyja.inference_registry_v3 import InferenceRegistryV3
 
 
@@ -25,6 +25,13 @@ def test_named_target_agents_resolve_correctly() -> None:
     assert gateway.resolve_target_agent("JennaCide").agent_id == "jennacide"
     assert gateway.resolve_target_agent("Jenna").agent_id == "jennacide"
     assert gateway.resolve_target_agent("Legal Benedict").agent_id == "benedict-paralegal"
+
+
+def test_benedict_does_not_automatically_recall_household_memory() -> None:
+    agents = {agent.agent_id: agent for agent in PERSISTENT_AGENTS}
+
+    assert agents["benedict"].private_memory_scope == "person:beth"
+    assert agents["benedict"].shared_memory_scopes == frozenset({"system"})
 
 
 def test_gateway_creates_handoff_and_audit_for_explicit_target() -> None:

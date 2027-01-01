@@ -157,7 +157,7 @@ PERSISTENT_AGENTS: tuple[PersistentAgent, ...] = (
         home_machine_id="atlas",
         aliases=frozenset({"cloyd", "joe"}),
         capabilities=frozenset({"code.inspect", "code.edit", "code.test"}),
-        tool_grants=frozenset({"web.search", "weather.current", "browser.control", "calendar.read", "calendar.write", "email.read", "messaging.send", "macagent.apple", "shell.run", "filesystem.read", "filesystem.write", "git.inspect", "git.write", "opencode.status", "coding.execute", "documents.process", "vision.inspect", "music.control", "memory.private", "memory.shared", "system.health"}),
+        tool_grants=frozenset({"web.search", "weather.current", "browser.control", "calendar.read", "calendar.write", "email.read", "email.write", "messaging.send", "macagent.apple", "shell.run", "filesystem.read", "filesystem.write", "git.inspect", "git.write", "opencode.status", "coding.execute", "documents.process", "vision.inspect", "music.control", "memory.private", "memory.shared", "system.health"}),
         private_memory_scope="person:joe",
         shared_memory_scopes=frozenset({"family", "system"}),
     ),
@@ -182,7 +182,9 @@ PERSISTENT_AGENTS: tuple[PersistentAgent, ...] = (
         aliases=frozenset({"beth"}),
         tool_grants=frozenset({"web.search", "weather.current", "browser.control", "calendar.read", "calendar.write", "email.read", "messaging.send", "documents.process", "vision.inspect", "music.control", "memory.private", "memory.shared", "system.health"}),
         private_memory_scope="person:beth",
-        shared_memory_scopes=frozenset({"family", "system"}),
+        # Beth's personal assistant does not automatically inherit household
+        # memories. Shared household context must be requested explicitly.
+        shared_memory_scopes=frozenset({"system"}),
     ),
     PersistentAgent(
         agent_id="benedict-paralegal",
@@ -230,6 +232,7 @@ TOOL_CAPABILITIES: tuple[ToolCapabilityGrant, ...] = (
     ToolCapabilityGrant(tool_id="calendar.read", category="calendar", display_name="Calendar read", required_permission="tool:calendar.read", protocol="mcp", machine_affinity="iris"),
     ToolCapabilityGrant(tool_id="calendar.write", category="calendar", display_name="Calendar write", required_permission="tool:calendar.write", protocol="mcp", mutation=True, machine_affinity="iris"),
     ToolCapabilityGrant(tool_id="email.read", category="email", display_name="Email read", required_permission="tool:email.read", protocol="mcp", machine_affinity="iris"),
+    ToolCapabilityGrant(tool_id="email.write", category="email", display_name="Email write", required_permission="personal:email.write", protocol="builtin", mutation=True, machine_affinity="atlas"),
     ToolCapabilityGrant(tool_id="messaging.send", category="messaging", display_name="Messaging", required_permission="tool:messaging.send", protocol="mcp", mutation=True, machine_affinity="iris"),
     ToolCapabilityGrant(tool_id="home-assistant.read", category="home_assistant", display_name="Home Assistant read", required_permission="tool:home_assistant.read", protocol="mcp", machine_affinity="atlas"),
     ToolCapabilityGrant(tool_id="home-assistant.control", category="home_assistant", display_name="Home Assistant control", required_permission="tool:home_assistant.control", protocol="mcp", mutation=True, machine_affinity="atlas"),

@@ -1,0 +1,76 @@
+{
+  "date": "2026-11-29",
+  "architecture": "Stock Hermes multi-profile gateway on Atlas; OpenWebUI primary, LibreChat fallback",
+  "profiles": ["freyja", "cloyd", "benedict", "agent47", "jenna", "smith"],
+  "backups": {
+    "hermes": "/home/joe/hermes-family/backups/hermes-20261129T222137436412Z",
+    "native_databases_integrity_checked": 16,
+    "frontends": "/home/joe/hermes-family/backups/frontends-20261129T222138540734Z",
+    "openweb_database_integrity": "ok",
+    "librechat_mongo_restore_dry_run_exit": 0,
+    "original_migration_backups_retained": true
+  },
+  "inference": {
+    "primary": "Vulcan / qwen3.8:27b",
+    "context_length": 65536,
+    "compression_threshold_tokens": 40000,
+    "profile_fact_synchronization": "Verified across all six native user profiles and shared facts; personal details redacted. Routing unchanged."
+  },
+  "verification": {
+    "openweb_joe_account": {"all_six_models_visible": true, "saved_acceptance_chat_readable_after_restart": true},
+    "profile_authentication": {"all_six_model_endpoints": 200, "wrong_profile_key": 401},
+    "home_assistant": {"live_read": true, "device_changes": 0},
+    "email": {"header_listing": true, "messages_sent": 0, "mailbox_changes": 0},
+    "calendar": {"read": true, "calendar_changes": 0},
+    "historical_memory": {"native_session_search": true, "missing_imported_titles_repaired": true},
+    "media": {
+      "web_photos_fetched_and_published": 3,
+      "locally_generated_images": 1,
+      "all_four_images_http_200_on_both_frontends": true,
+      "matching_bytes_between_frontends": true,
+      "reliability_fix": "Preserve full source URLs, verify image responses, and reuse shared static delivery with attribution."
+    },
+    "coding": {"core_opencode_status": true, "sandbox_python_written_and_assertion_passed": true, "project_files_changed_by_checks": 0},
+    "long_conversation": {
+      "synthetic": true,
+      "input_messages": 51,
+      "input_characters": 230256,
+      "first_model_call_prompt_tokens": 39889,
+      "native_compaction_triggered_during_tool_continuation": true,
+      "native_saved_summaries": 1,
+      "middle_of_transcript_facts_retained": 3,
+      "sandbox_code_result": 437,
+      "seconds": 456.6,
+      "openweb_chat_id": "REDACTED_PRIVATE_CONVERSATION_ID"
+    },
+    "restart": {
+      "idle_profiles_checked_before_restart": true,
+      "native_persisted_session_resumed_without_resending_transcript": true,
+      "all_three_facts_recalled": true,
+      "new_terminal_calculation": 527,
+      "terminal_exit_code": 0
+    },
+    "cross_frontend_memory": {
+      "written_through": "OpenWebUI",
+      "recalled_through": "LibreChat",
+      "synthetic_marker_recalled": true,
+      "private_profile_fact_recalled_from_user_notes": true,
+      "history_search_needed": false,
+      "synthetic_marker_removed_after_test": true,
+      "librechat_conversation_id": "REDACTED_PRIVATE_CONVERSATION_ID"
+    },
+    "smith_independent_recovery": {"previous_migration_test_passed": true, "restarted_stopped_openweb_from_terminal": true},
+    "core_mcp_policy_tests": {"passed": 5},
+    "retired_runtimes_inactive": true,
+    "hermes_service_enabled_and_active": true
+  },
+  "limits": [
+    "Frontend API, persisted chat and media delivery were verified; the user's iPad layout was not visually inspected.",
+    "Long-context evidence uses a synthetic transcript, not a weeks-long household soak test.",
+    "Read-only email/calendar/home checks do not constitute tests of sending mail or controlling devices.",
+    "Core coding connectivity and sandbox execution passed; no real project was modified for acceptance.",
+    "Native compaction and tool use work, but local-model latency remains material.",
+    "Household action policy is agent guidance; it is not a separate technical approval barrier for every write tool.",
+    "Live backups are not one atomic snapshot across all services."
+  ]
+}

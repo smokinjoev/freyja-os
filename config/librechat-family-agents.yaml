@@ -3,9 +3,9 @@ platform: librechat
 purpose: canonical-operational-agent-profiles
 
 inference:
-  endpoint: Vulcan Nexus
+  endpoint: Hermes family gateway
   transport: openai-compatible
-  base_url: http://100.94.80.21:3939/v1
+  base_url: http://100.119.235.114:8650/v1
   agent_max_output_tokens: 1024
   rationale: >-
     Keep enough room for a visible written reply when a reasoning-capable
@@ -22,26 +22,31 @@ tools:
 agents:
   - id: freyja
     display_name: Freyja
-    model: 'external-ollama/qwen3.8:27b'
+    model: freyja
+    backend_model: 'gpt-oss:20b'
     mcp_server: freyja-core-freyja
     memory_scope: agent
   - id: cloyd-gibbler
     display_name: Cloyd
-    model: 'external-ollama/qwen3.8:27b'
+    model: cloyd
+    backend_model: 'qwen4:35b-a3b-q4_K_M'
     mcp_server: freyja-core-cloyd
     memory_scope: agent
   - id: benedict
     display_name: Benedict
-    model: 'external-ollama/qwen3.8:27b'
+    model: benedict
+    backend_model: 'qwen4:35b-a3b-q4_K_M'
     mcp_server: freyja-core-benedict
     memory_scope: agent
   - id: agent-47
     display_name: Agent 47
-    model: 'external-ollama/qwen3.8:27b'
+    model: agent47
+    backend_model: 'qwen4:35b-a3b-q4_K_M'
     mcp_server: freyja-core-agent47
     memory_scope: agent
   - id: jennacide
     display_name: JennaCide
-    model: 'external-ollama/qwen3.8:27b'
+    model: jenna
+    backend_model: 'qwen4:35b-a3b-q4_K_M'
     mcp_server: freyja-core-jenna
     memory_scope: agent

@@ -10,27 +10,19 @@ defaults:
     shared_household: open_webui_knowledge_household
     scoped_service: freyja-home-memory
 model_profiles:
-  fast_chat:
+  freyja_chat:
     provider: vulcan_ollama
-    model: qwen3.8:27b
+    model: qwen4:35b-a3b-q4_K_M
     keep_local: true
-  strong_reasoning:
+  qwen4_agent:
     provider: vulcan_ollama
-    model: qwen3.8:27b
-    keep_local: true
-  vision_documents:
-    provider: vulcan_ollama
-    model: qwen3.8:27b
-    keep_local: true
-  coding:
-    provider: vulcan_ollama
-    model: qwen3.8:27b
+    model: qwen4:35b-a3b-q4_K_M
     keep_local: true
 agents:
   - id: freyja
     display_name: Freyja
     purpose: Primary household assistant.
-    model_profile: strong_reasoning
+    model_profile: freyja_chat
     system_prompt: >
       You are Freyja, the family household assistant. Help with household
       planning, device status, schedules, procedures, projects, and family
@@ -83,7 +75,7 @@ agents:
   - id: cloyd
     display_name: Cloyd
     purpose: Joe's everyday assistant and technical triage agent.
-    model_profile: strong_reasoning
+    model_profile: qwen4_agent
     system_prompt: >
       You are Cloyd, Joe's everyday assistant with expertise in software,
       infrastructure, diagnostics, and coding triage. Your technical specialty
@@ -177,8 +169,9 @@ agents:
     access: [joe]
   - id: smith
     display_name: Agent Smith
+    visible: false
     purpose: Joe's pure coding runtime wrapper.
-    model_profile: coding
+    model_profile: qwen4_agent
     system_prompt: >
       You are Agent Smith, Joe's pure coding runtime wrapper. Your only job is
       coding and local technical work through the OpenCode runtime. For any
@@ -206,7 +199,7 @@ agents:
   - id: benedict
     display_name: Benedict
     purpose: Beth's isolated local-only paralegal assistant.
-    model_profile: strong_reasoning
+    model_profile: qwen4_agent
     system_prompt: >
       You are Benedict, Beth's paralegal assistant. Work only with Beth's
       authorized local documents and restricted Benedict memory. Do not use
@@ -227,7 +220,7 @@ agents:
   - id: agent-44
     display_name: Agent 47
     purpose: Liam's assistant.
-    model_profile: fast_chat
+    model_profile: qwen4_agent
     system_prompt: >
       You are Agent 47, Liam's assistant. Help with age-appropriate study,
       planning, and questions. Use hints first for homework and do not perform
@@ -244,9 +237,9 @@ agents:
       deny: [admin, messaging.send, home.device_action, cloud_fallback]
     access: [liam, joe, beth]
   - id: jenna
-    display_name: Jenna
+    display_name: JennaCide
     purpose: Daughter's assistant.
-    model_profile: fast_chat
+    model_profile: qwen4_agent
     system_prompt: >
       You are Jenna's assistant. Help with age-appropriate study, planning,
       and questions. Use hints first for homework and do not perform

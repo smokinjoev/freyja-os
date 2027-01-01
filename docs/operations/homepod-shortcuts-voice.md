@@ -1,5 +1,9 @@
 # HomePod Shortcuts Voice
 
+**Historical Director recipe.** For the active Hermes setup, use
+[HomePod access to Hermes Freyja](homepod-hermes-shortcuts.md). The old addresses and
+Director routing below are not the current Hermes voice path.
+
 Use this runbook to let a HomePod talk to Freyja through an Apple Shortcut.
 The HomePod/Siri layer only captures speech and speaks the response. Atlas or
 Freyja 3 remains the authority for routing, tools, memory, and approval gates.

@@ -74,11 +74,11 @@ def test_bind_opencode_runtime_only_attaches_to_coding_agents(tmp_path: Path) ->
     assert tools["opencode_runtime"] == (_module().JOE_USER_ID, 123)
     assert tools["cloyd_smith_loop"] == (_module().JOE_USER_ID, 123)
     assert rows["agent/freyja"][0]["toolIds"] == ["opencode_runtime", "cloyd_smith_loop"]
-    assert rows["agent/freyja-coder"][0]["toolIds"] == ["opencode_runtime", "cloyd_smith_loop"]
+    assert rows["agent/freyja-coder"][0]["toolIds"] == ["cloyd_smith_loop"]
     assert rows["agent/cloyd-gibbler"][0]["toolIds"] == ["opencode_runtime", "cloyd_smith_loop"]
-    assert "OpenCode Runtime and Cloyd-Smith Loop tools are available" in rows["agent/freyja-coder"][1]["system"]
-    assert "cloyd_smith_retry" in rows["agent/cloyd-gibbler"][1]["system"]
-    assert "cloyd_smith_replace" in rows["agent/cloyd-gibbler"][1]["system"]
+    assert "OpenCode Runtime and Cloyd-Smith Loop tools are available" not in rows["agent/freyja-coder"][1]["system"]
+    for model_id, (_, params) in rows.items():
+        assert params["system"] == f"{model_id} system"
 
 
 def test_openwebui_opencode_runtime_supports_atlas_and_iris_aliases() -> None:
@@ -153,3 +153,22 @@ def test_monitor_opencode_automation_patch_rejects_unknown_formatter(tmp_path: P
         assert "anchor not found" in str(exc)
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_binding_smith_removes_direct_runtime_but_preserves_loop_and_customizations(tmp_path: Path) -> None:
+    conn = _db(tmp_path / "webui.db")
+    meta = {"toolIds": ["opencode_runtime", "atlas_openwebui_maintenance", "cloyd_smith_loop"]}
+    params = {"system": "Use the monitored job queue.", "temperature": 0.2}
+    conn.execute(
+        "update model set meta = ?, params = ? where id = 'agent/freyja-coder'",
+        (json.dumps(meta), json.dumps(params)),
+    )
+    try:
+        module = _module()
+        module.apply(conn, now=123)
+        module.apply(conn, now=124)
+        row = conn.execute("select meta, params from model where id = 'agent/freyja-coder'").fetchone()
+        assert json.loads(row[0])["toolIds"] == ["atlas_openwebui_maintenance", "cloyd_smith_loop"]
+        assert json.loads(row[1]) == params
+    finally:
+        conn.close()

@@ -21,7 +21,6 @@ GROUPS = {"joe": "Joe", "beth": "Beth", "liam": "Liam", "jenna": "Jenna"}
 MODEL_GROUPS = {
     "agent/freyja": ["joe", "beth"],
     "agent/cloyd-gibbler": ["joe"],
-    "agent/freyja-coder": ["joe"],
     "agent/benedict": ["beth"],
     "agent/agent-47": ["liam", "joe", "beth"],
     "agent/jennacide": ["jenna", "joe", "beth"],

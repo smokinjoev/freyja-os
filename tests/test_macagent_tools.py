@@ -287,7 +287,7 @@ async def test_apple_music_play_query_requires_explicit_approval(
     result = await registry.execute(
         ToolExecutionRequest(
             tool_name="apple_music_play_query",
-            arguments={"query": "jazz", "destination": "HomePod"},
+            arguments={"query": "jazz", "destination": "HomePod", "url": "https://music.apple.com/test"},
             metadata={"director_authorized": True, "person": {"person_id": "joe"}},
         )
     )
@@ -329,7 +329,11 @@ async def test_apple_music_play_query_invokes_macagent_after_approval(
     assert captured["request"].approval_granted is True
     assert captured["request"].capability == "apple.music.write"
     assert captured["request"].operation == "play_query"
-    assert captured["request"].arguments == {"query": "jazz", "destination": "HomePod"}
+    assert captured["request"].arguments == {
+        "query": "jazz",
+        "destination": "HomePod",
+        "url": "",
+    }
 
 
 @pytest.mark.asyncio

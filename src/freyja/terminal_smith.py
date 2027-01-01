@@ -33,7 +33,7 @@ class TerminalSmithConfig:
     workdir: str = "/Users/freyja/freyja-os"
     context_window_size: int = 16384
     capture_dir: str = "logs/smith-session-captures"
-    terminal_url: str = "https://iris.tail3995b4.ts.net/"
+    terminal_url: str = "https://iris.tail3995b4.ts.net:10001/"
     timeout_seconds: float = 8.0
 
     @classmethod
@@ -41,7 +41,7 @@ class TerminalSmithConfig:
         capture_dir = os.environ.get("AGENT_SMITH_CAPTURE_DIR")
         if not capture_dir and repository_root:
             capture_dir = str(Path(repository_root) / "logs" / "smith-session-captures")
-        terminal_url = os.environ.get("AGENT_SMITH_TERMINAL_URL") or _discover_tailscale_serve_url() or cls.terminal_url
+        terminal_url = os.environ.get("AGENT_SMITH_TERMINAL_URL") or cls.terminal_url
         return cls(
             tmux_bin=os.environ.get("AGENT_SMITH_TMUX_BIN", cls.tmux_bin),
             tmux_session=os.environ.get("AGENT_SMITH_TMUX_SESSION", cls.tmux_session),

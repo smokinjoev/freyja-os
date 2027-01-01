@@ -266,6 +266,25 @@ class ToolRegistry:
                 required_permission=permission,
             )
 
+        if permission == "personal:memory.write":
+            if person_id and person_id not in {"joe", "beth", "family"}:
+                return ToolAuthorizationDecision(
+                    allowed=False,
+                    reason="canonical memory principal required",
+                    required_permission=permission,
+                )
+            if has_principal and metadata.get("director_authorized") is True:
+                return ToolAuthorizationDecision(
+                    allowed=True,
+                    reason="Director-authorized principal may write scoped memory",
+                    required_permission=permission,
+                )
+            return ToolAuthorizationDecision(
+                allowed=False,
+                reason="trusted memory principal required",
+                required_permission=permission,
+            )
+
         if metadata.get("director_authorized") is True:
             return ToolAuthorizationDecision(
                 allowed=True,

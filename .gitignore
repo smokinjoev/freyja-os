@@ -46,3 +46,6 @@ backups/
 
 # Local Codex worktrees
 .codex-worktrees/
+# Private consolidation/recovery state
+.codex-backups/
+*.pre-directory-status-fix

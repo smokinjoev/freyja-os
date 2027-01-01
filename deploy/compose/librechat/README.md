@@ -15,11 +15,11 @@ LibreChat must not become a separate Freyja tool authority or model proxy.
 
 ## Ports
 
-- LibreChat on Atlas: `http://100.119.235.114:3080`
+- LibreChat on Atlas: `https://atlas.tail3995b4.ts.net:9447`
 - LibreChat admin panel: `http://localhost:3090`
 
-Set `LIBRECHAT_BIND_IP` in `.env` to a Tailscale/LAN address if this should not
-bind on all interfaces.
+Keep `LIBRECHAT_BIND_IP=127.0.0.1`; Tailscale Serve owns the family-facing HTTPS
+route. Publishing port 3080 on LAN or the Tailscale IP bypasses unified sign-in.
 
 ## Setup
 
@@ -28,7 +28,21 @@ cd deploy/compose/librechat
 cp .env.example .env
 openssl rand -hex 32
 docker compose up -d
+docker compose -f voice-bridge/compose.yaml up -d --build
 ```
+
+The speech bridge is private to Atlas's Docker host gateway. It adapts
+LibreChat's OpenAI-compatible speech calls to the existing Wyoming Whisper
+(port 10300) and Piper (port 10200) services. Set the same random
+`SPEECH_API_KEY` in LibreChat and the bridge; do not publish port 8181 on the
+LAN or Tailscale interfaces.
+
+Conversation mode uses the currently selected LibreChat agent and conversation,
+so voice input follows the same inference, tool, and memory path as typed input.
+
+For unified household sign-in through Authentik, follow
+[`../authentik/README.md`](../authentik/README.md). OIDC is disabled by default
+so deployment does not alter existing account access before migration checks.
 
 `librechat.yaml` defines the `Vulcan Nexus` OpenAI-compatible endpoint and five
 Iris Core Streamable HTTP MCP connections. Each MCP connection has its own

@@ -1,0 +1,35 @@
+name: atlas-wyoming-speech
+
+services:
+  whisper:
+    image: rhasspy/wyoming-whisper@sha256:ac3fdbdb4d6d7c5899634a63cfe4bac78634d27c7a1b061b2bb5d8f1054853b5
+    network_mode: host
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [--uri, tcp://127.0.0.1:10300, --model, base-int8, --language, en]
+    volumes: [whisper-data:/data]
+
+  piper:
+    image: rhasspy/wyoming-piper@sha256:333622ab9e4bcd00c80a37219b90a1a9d6aa3fd1ad34e0a6e3bddd36ee999efd
+    network_mode: host
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [--uri, tcp://127.0.0.1:10200, --voice, en_GB-jenny_dioco-medium]
+    volumes: [./piper-data:/data]
+
+  piper-alan:
+    extends: piper
+    command: [--uri, tcp://127.0.0.1:10201, --voice, en_GB-alan-medium]
+
+  piper-lessac:
+    extends: piper
+    command: [--uri, tcp://127.0.0.1:10202, --voice, en_US-lessac-medium]
+
+  piper-alba:
+    extends: piper
+    command: [--uri, tcp://127.0.0.1:10203, --voice, en_GB-alba-medium]
+
+volumes:
+  whisper-data:

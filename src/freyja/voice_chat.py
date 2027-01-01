@@ -17,7 +17,7 @@ VOICE_SYSTEM_PROMPT = (
 _AGENT_INTENT_PATTERNS = (
     r"\b(weather|forecast|rain|snow|temperature outside)\b",
     r"\b(calendar|schedule|appointment|meeting|event|what(?:'s| is) next)\b",
-    r"\b(lights?|thermostat|home assistant|garage|door|lock|switch|sensor)\b",
+    r"\b(lights?|thermostats?|home assistant|garages?|doors?|locks?|switch(?:es)?|sensors?)\b",
     r"\b(send|message|text|email|call)\b",
     r"\b(remind|reminder|remember|memory)\b",
     r"\b(play|pause|music|song|playlist|shortcut)\b",

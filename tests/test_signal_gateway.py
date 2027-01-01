@@ -553,3 +553,73 @@ async def test_non_cloyd_coding_words_do_not_grant_coder_mode(enabled_gateway):
     assert payload["channel_metadata"]["provider"] == "auto"
     assert payload["channel_metadata"]["tools_required"] is False
     assert "CLOYD LOCAL CODER MODE" not in payload["text"]
+
+
+@pytest.mark.asyncio
+async def test_reminder_feedback_is_handled_locally_before_director(enabled_gateway, tmp_path, monkeypatch):
+    from connectors.signal.gateway import settings, gmail_settings
+    monkeypatch.setattr(settings, "gmail_reminder_store_path", str(tmp_path / "reminders.sqlite3"))
+    monkeypatch.setattr(gmail_settings, "gmail_inbox_owner", "joe")
+    enabled_gateway._allowed_identities = parse_allowed_senders("joe=+15551234567", "signal")
+    enabled_gateway._allowed_senders = set(enabled_gateway._allowed_identities)
+    message = make_message(
+        "+15551234567",
+        "Dumpster is picked up. I don't need Card Member newsletter reminders ever.",
+        "msg-reminder-feedback",
+    )
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = _ok_response({"response": "Saved."})
+        result = await enabled_gateway.handle(message)
+
+    assert result.success is True
+    mock_post.assert_not_awaited()
+    assert "match" in result.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_non_owner_cannot_use_local_reminder_feedback(enabled_gateway):
+    enabled_gateway._allowed_identities = parse_allowed_senders("beth=+15551234567", "signal")
+    with patch("connectors.signal.gateway.ReminderFeedbackProcessor") as feedback, \
+            patch("httpx.AsyncClient.post", new_callable=AsyncMock) as post:
+        post.return_value = _ok_response({"response": "Forwarded through authorization."})
+        await enabled_gateway.handle(make_message("+15551234567", "The invoice is paid", "non-owner"))
+    feedback.assert_not_called()
+    post.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_scheduled_reminder_request_requires_tools(enabled_gateway):
+    message = make_message(
+        "+15551234567",
+        "Change my medication reminder to 1 PM",
+        "msg-scheduled-reminder",
+    )
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = _ok_response({"response": "Changed after tool success."})
+        result = await enabled_gateway.handle(message)
+
+    assert result.success is True
+    payload = mock_post.await_args.kwargs["json"]
+    assert payload["channel_metadata"]["tools_required"] is True
+    assert "SCHEDULED REMINDER MODE" in payload["text"]
+
+
+@pytest.mark.asyncio
+async def test_junk_request_requires_exact_email_tool_workflow(enabled_gateway):
+    message = make_message(
+        "+15551234567",
+        "That Card Member newsletter is junk; move it to spam.",
+        "msg-junk-email",
+    )
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = _ok_response({"response": "Moved after tool success."})
+        result = await enabled_gateway.handle(message)
+
+    assert result.success is True
+    payload = mock_post.await_args.kwargs["json"]
+    assert payload["channel_metadata"]["tools_required"] is True
+    assert "EMAIL JUNK MODE" in payload["text"]
+    assert "never guess" in payload["text"]

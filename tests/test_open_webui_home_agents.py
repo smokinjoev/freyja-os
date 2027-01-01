@@ -13,7 +13,7 @@ def test_open_webui_home_agents_are_secret_free_and_complete() -> None:
     payload = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
 
     assert payload["secrets_included"] is False
-    assert set(payload["model_profiles"]) == {"fast_chat", "strong_reasoning", "vision_documents", "coding"}
+    assert set(payload["model_profiles"]) == {"freyja_chat", "qwen4_agent"}
     agents = {agent["id"]: agent for agent in payload["agents"]}
     assert set(agents) == {"freyja", "cloyd", "smith", "benedict", "agent-44", "jenna"}
     assert "token" not in str(payload).lower()
@@ -48,7 +48,8 @@ def test_agent_smith_is_pure_coding_agent() -> None:
     smith = agents["smith"]
     assert smith["display_name"] == "Agent Smith"
     assert smith["purpose"] == "Joe's pure coding runtime wrapper."
-    assert smith["model_profile"] == "coding"
+    assert smith["visible"] is False
+    assert smith["model_profile"] == "qwen4_agent"
     assert "pure coding runtime wrapper" in smith["system_prompt"]
     assert "opencode.status" in smith["system_prompt"]
     assert "opencode.shell" in smith["system_prompt"]
@@ -75,7 +76,7 @@ def test_cloyd_delegates_coding_to_agent_smith() -> None:
     }
 
     cloyd = agents["cloyd"]
-    assert cloyd["model_profile"] == "strong_reasoning"
+    assert cloyd["model_profile"] == "qwen4_agent"
     assert "planning brain" in cloyd["system_prompt"]
     assert "single active Iris OpenCode worker" in cloyd["system_prompt"]
     assert "one bounded OpenCode/Cloyd-Smith worker path" in cloyd["system_prompt"]

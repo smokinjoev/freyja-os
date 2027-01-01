@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,8 @@ PRIMARY_OLLAMA_BASE_URL = os.environ.get("PRIMARY_OLLAMA_BASE_URL", "http://100.
 CODER_BASE_URL = os.environ.get("CODER_BASE_URL", "http://100.94.80.21:11436/v1").rstrip("/")
 CODER_API_KEY = os.environ.get("CODER_API_KEY", "not-needed")
 CODER_OLLAMA_BASE_URL = os.environ.get("CODER_OLLAMA_BASE_URL", "http://100.94.80.21:11436").rstrip("/")
+QWEN4_BASE_URL = os.environ.get("QWEN4_BASE_URL", "http://100.94.80.21:11437/v1").rstrip("/")
+QWEN4_API_KEY = os.environ.get("QWEN4_API_KEY", "ollama")
 FALLBACK_BASE_URL = os.environ.get("FALLBACK_BASE_URL", "http://100.115.228.56:11434/v1").rstrip("/")
 FALLBACK_API_KEY = os.environ.get("FALLBACK_API_KEY", "not-needed")
 FREYJA5_BASE_URL = os.environ.get("FREYJA5_BASE_URL", "http://host.docker.internal:8500/v1").rstrip("/")
@@ -43,6 +46,11 @@ FALLBACK_MODELS = {
 CODER_MODELS = {
     model.strip()
     for model in os.environ.get("CODER_MODELS", "qwen3-coder-next:q4_K_M").split(",")
+    if model.strip()
+}
+QWEN4_MODELS = {
+    model.strip()
+    for model in os.environ.get("QWEN4_MODELS", "qwen4:35b-a3b-q4_K_M").split(",")
     if model.strip()
 }
 FREYJA5_AGENT_MODELS = {
@@ -79,6 +87,9 @@ COMPATIBLE_RESIDENT_MODELS = {
     if model.strip()
 }
 MODEL_LIST_TIMEOUT_SECONDS = float(os.environ.get("MODEL_LIST_TIMEOUT_SECONDS", "5"))
+UPSTREAM_TIMEOUT_SECONDS = float(os.environ.get("UPSTREAM_TIMEOUT_SECONDS", "300"))
+QWEN4_STREAM_IDLE_TIMEOUT_SECONDS = float(os.environ.get("QWEN4_STREAM_IDLE_TIMEOUT_SECONDS", "120"))
+SEARCH_SNIPPET_MAX_CHARS = 3000
 PROBE_TIMEOUT_SECONDS = float(os.environ.get("PROBE_TIMEOUT_SECONDS", "45"))
 GARBAGE_GUARD_MODELS = {
     model.strip()
@@ -93,6 +104,8 @@ VISION_MODELS = {
 }
 TEXT_MODEL = os.environ.get("TEXT_MODEL", "qwen3.8:27b").strip()
 TOOL_MODEL = os.environ.get("TOOL_MODEL", "qwen3.8:27b").strip()
+PRIMARY_TOOL_MODELS = {model.strip() for model in os.environ.get("PRIMARY_TOOL_MODELS", "smith-orchestrator").split(",") if model.strip()}
+PRIMARY_NO_UNLOAD_MODELS = {model.strip() for model in os.environ.get("PRIMARY_NO_UNLOAD_MODELS", "smith-orchestrator").split(",") if model.strip()}
 PRIMARY_MODEL_ALIASES = {
     source.strip(): target.strip()
     for item in os.environ.get(
@@ -102,12 +115,61 @@ PRIMARY_MODEL_ALIASES = {
         "qwen3:30b-a3b=external-ollama/qwen3:30b-a3b,"
         "qwen3-coder-next:q4_K_M=external-ollama/qwen3-coder-next:q4_K_M,"
         "gpt-oss:20b=external-ollama/gpt-oss:20b,"
-        "gpt-oss:120b=external-ollama/gpt-oss:120b",
+        "gpt-oss:120b=external-ollama/gpt-oss:120b,"
+        "smith-orchestrator=cliproxy/gpt-6.2-sol",
     ).split(",")
     if item.strip() and "=" in item
     for source, target in [item.split("=", 1)]
     if source.strip() and target.strip()
 }
+
+
+def bounded_search_content(content):
+    """Bound saved search snippets without changing other tool output or sources."""
+    if isinstance(content, str):
+        try:
+            decoded = json.loads(content)
+        except (ValueError, TypeError):
+            return content
+        bounded = bounded_search_content(decoded)
+        return json.dumps(bounded, ensure_ascii=False) if bounded != decoded else content
+    if not isinstance(content, list):
+        return content
+    result = []
+    for item in content:
+        if isinstance(item, dict):
+            snippet = item.get("snippet")
+            if "title" in item and "link" in item and isinstance(snippet, str) and len(snippet) > SEARCH_SNIPPET_MAX_CHARS:
+                item = {**item, "snippet": snippet[:SEARCH_SNIPPET_MAX_CHARS] + "\n[Search excerpt truncated; use fetch_url on the link for more.]"}
+            elif item.get("type") in {"text", "input_text"} and isinstance(item.get("text"), str):
+                item = {**item, "text": bounded_search_content(item["text"])}
+        result.append(item)
+    return result
+
+
+def bounded_search_history(payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
+        return payload
+    messages = payload["messages"]
+    search_ids = {
+        call.get("id")
+        for message in messages if isinstance(message, dict) and message.get("role") == "assistant"
+        for call in (message.get("tool_calls") or []) if isinstance(call, dict)
+        if isinstance(call.get("function"), dict) and call["function"].get("name") == "search_web"
+        and call.get("id")
+    }
+    bounded = []
+    changed = False
+    for message in messages:
+        if isinstance(message, dict) and message.get("role") == "tool" and (
+            message.get("tool_call_id") in search_ids or message.get("name") == "search_web"
+        ):
+            content = bounded_search_content(message.get("content"))
+            if content != message.get("content"):
+                message = {**message, "content": content}
+                changed = True
+        bounded.append(message)
+    return {**payload, "messages": bounded} if changed else payload
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -127,6 +189,7 @@ class Handler(BaseHTTPRequestHandler):
         for base_url, api_key, allowed_models in (
             (PRIMARY_BASE_URL, PRIMARY_API_KEY, APPROVED_MODELS),
             (CODER_BASE_URL, CODER_API_KEY, CODER_MODELS),
+            (QWEN4_BASE_URL, QWEN4_API_KEY, QWEN4_MODELS),
             (FALLBACK_BASE_URL, FALLBACK_API_KEY, FALLBACK_MODELS),
             (FREYJA5_BASE_URL, FREYJA5_API_KEY, FREYJA5_AGENT_MODELS),
             (FREYJA_CORE_BASE_URL, FREYJA_CORE_API_KEY, FREYJA_CORE_MODELS),
@@ -170,10 +233,22 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         payload = self._request_payload(body) if self.command == "POST" else None
         requested_model = self._requested_model_from_payload(payload)
+        if self.command == "POST":
+            self.log_message(
+                "incoming model=%s stream=%s tools=%s",
+                requested_model,
+                payload.get("stream") if payload else None,
+                self._has_tools(payload) if payload else False,
+            )
         if self.command == "POST" and self.path.split("?", 1)[0] == "/v1/chat/completions":
+            bounded_payload = bounded_search_history(payload)
+            if bounded_payload is not payload:
+                payload = bounded_payload
+                body = json.dumps(payload).encode("utf-8")
             if (
                 requested_model not in APPROVED_MODELS
                 and requested_model not in CODER_MODELS
+                and requested_model not in QWEN4_MODELS
                 and requested_model not in FALLBACK_MODELS
                 and requested_model not in FREYJA5_AGENT_MODELS
                 and requested_model not in FREYJA_CORE_MODELS
@@ -184,7 +259,8 @@ class Handler(BaseHTTPRequestHandler):
                     json.dumps({"error": f"model is not approved for Open WebUI: {requested_model}"}).encode("utf-8"),
                 )
                 return
-            if requested_model in FREYJA5_AGENT_MODELS and self._has_tools(payload):
+            if requested_model in FREYJA5_AGENT_MODELS and requested_model != "agent/freyja-coder" and self._has_tools(payload):
+                # Preserve tool-call handling for general household agents.
                 payload["model"] = TOOL_MODEL
                 body = json.dumps(payload).encode("utf-8")
                 requested_model = TOOL_MODEL
@@ -220,6 +296,19 @@ class Handler(BaseHTTPRequestHandler):
                     response_body = self._adapt_chat_completion_response(response_body)
                 self._send(status, headers, response_body)
                 return
+            if requested_model in QWEN4_MODELS:
+                if payload and payload.get("stream") is True:
+                    self._stream_upstream(QWEN4_BASE_URL, QWEN4_API_KEY, self.path.removeprefix("/v1"), body)
+                    return
+                status, headers, response_body = self._upstream(
+                    QWEN4_BASE_URL,
+                    QWEN4_API_KEY,
+                    self.command,
+                    self.path.removeprefix("/v1"),
+                    body,
+                )
+                self._send(status, headers, response_body)
+                return
             routed_model = self._routed_chat_model(payload)
             if routed_model != requested_model:
                 payload["model"] = routed_model
@@ -250,6 +339,7 @@ class Handler(BaseHTTPRequestHandler):
                         ).encode("utf-8"),
                     )
                     return
+        last_failure = None
         for base_url, api_key, allowed_models in (
             (PRIMARY_BASE_URL, PRIMARY_API_KEY, APPROVED_MODELS),
             (CODER_BASE_URL, CODER_API_KEY, CODER_MODELS),
@@ -262,6 +352,22 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             upstream_body = self._body_with_model_alias(body, upstream_model) if upstream_model != requested_model else body
             status, headers, response_body = self._upstream(base_url, api_key, self.command, self.path.removeprefix("/v1"), upstream_body)
+            self.log_message(
+                "upstream model=%s status=%s content_type=%s",
+                upstream_model,
+                status,
+                headers.get("content-type", ""),
+            )
+            if (
+                status == 200
+                and self.path.split("?", 1)[0] == "/v1/chat/completions"
+                and not any(key.lower() == "content-type" for key in headers)
+            ):
+                headers["content-type"] = (
+                    "text/event-stream"
+                    if payload and payload.get("stream") is True
+                    else "application/json"
+                )
             if self.command == "POST" and self.path.split("?", 1)[0] == "/v1/chat/completions" and status == 200:
                 response_body = self._adapt_chat_completion_response(response_body)
                 guard_error = self._large_model_response_guard_error(response_body, requested_model)
@@ -277,6 +383,10 @@ class Handler(BaseHTTPRequestHandler):
             if status < 500:
                 self._send(status, headers, response_body)
                 return
+            last_failure = (502 if status == 599 else status, headers, response_body)
+        if last_failure is not None:
+            self._send(*last_failure)
+            return
         self._send(
             503,
             {"content-type": "application/json"},
@@ -315,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
         requested_model = self._requested_model_from_payload(payload)
         if payload is None:
             return requested_model
-        if self._has_tools(payload):
+        if self._has_tools(payload) and requested_model not in PRIMARY_TOOL_MODELS:
             return TOOL_MODEL
         if self._has_vision_input(payload):
             return next(iter(VISION_MODELS), requested_model)
@@ -430,7 +540,7 @@ class Handler(BaseHTTPRequestHandler):
         return any(isinstance(model, dict) and model.get("id") == model_id for model in payload.get("data", []))
 
     def _unload_other_primary_models(self, requested_model: str | None) -> None:
-        if not requested_model:
+        if not requested_model or requested_model in PRIMARY_NO_UNLOAD_MODELS:
             return
         compatible_models = self._expanded_model_names(COMPATIBLE_RESIDENT_MODELS)
         requested_models = self._expanded_model_names({requested_model})
@@ -515,8 +625,34 @@ class Handler(BaseHTTPRequestHandler):
             return 599, {}, b""
 
     def _upstream(
-        self, base_url: str, api_key: str, method: str, path: str, body: bytes, timeout: float = 120
+        self, base_url: str, api_key: str, method: str, path: str, body: bytes, timeout: float = UPSTREAM_TIMEOUT_SECONDS
     ) -> tuple[int, dict[str, str], bytes]:
+        headers = self._upstream_headers(api_key)
+        request = urllib.request.Request(
+            f"{base_url}{path}",
+            data=body or None,
+            method=method,
+            headers=headers,
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.status, dict(response.headers), response.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, dict(exc.headers), exc.read()
+        except TimeoutError:
+            return (
+                504,
+                {"content-type": "application/json"},
+                json.dumps({"error": f"model server timed out after {timeout:g} seconds"}).encode("utf-8"),
+            )
+        except OSError as exc:
+            return (
+                599,
+                {"content-type": "application/json"},
+                json.dumps({"error": f"upstream connection failed: {exc}"}).encode("utf-8"),
+            )
+
+    def _upstream_headers(self, api_key: str) -> dict[str, str]:
         headers = {
             "authorization": f"Bearer {self._api_key(api_key)}",
             "content-type": self.headers.get("content-type", "application/json"),
@@ -534,23 +670,42 @@ class Handler(BaseHTTPRequestHandler):
             value = self.headers.get(header)
             if value:
                 headers[header] = value
+        return headers
+
+    def _stream_upstream(self, base_url: str, api_key: str, path: str, body: bytes) -> None:
         request = urllib.request.Request(
-            f"{base_url}{path}",
-            data=body or None,
-            method=method,
-            headers=headers,
+            f"{base_url}{path}", data=body, method=self.command, headers=self._upstream_headers(api_key)
         )
+        started = False
+        began = time.monotonic()
+        sent = 0
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                return response.status, dict(response.headers), response.read()
+            with urllib.request.urlopen(request, timeout=QWEN4_STREAM_IDLE_TIMEOUT_SECONDS) as response:
+                self.send_response(response.status)
+                for key, value in response.headers.items():
+                    if key.lower() not in {"content-length", "connection", "transfer-encoding"}:
+                        self.send_header(key, value)
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                started = True
+                self.log_message("qwen4 stream headers after %.1fs", time.monotonic() - began)
+                while chunk := response.read1(16384):
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    sent += len(chunk)
+                self.log_message("qwen4 stream finished in %.1fs bytes=%d", time.monotonic() - began, sent)
         except urllib.error.HTTPError as exc:
-            return exc.code, dict(exc.headers), exc.read()
-        except OSError as exc:
-            return (
-                599,
-                {"content-type": "application/json"},
-                json.dumps({"error": f"upstream connection failed: {exc}"}).encode("utf-8"),
-            )
+            if not started:
+                self._send(exc.code, dict(exc.headers), exc.read())
+        except (OSError, TimeoutError) as exc:
+            self.log_message("qwen4 stream failed phase=%s elapsed=%.1fs bytes=%d error=%s",
+                             "body" if started else "headers", time.monotonic() - began, sent, type(exc).__name__)
+            if not started:
+                self._send(504 if isinstance(exc, TimeoutError) else 502,
+                           {"content-type": "application/json"},
+                           json.dumps({"error": "Qwen 4 stream unavailable or idle too long"}).encode("utf-8"))
+            self.close_connection = True
 
     def _api_key(self, fallback: str) -> str:
         if PRIMARY_API_KEY_FILE and fallback == PRIMARY_API_KEY:

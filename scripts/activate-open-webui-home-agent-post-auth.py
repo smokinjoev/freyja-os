@@ -150,8 +150,12 @@ def build_activation_plan(db: Path, resources_json: Path, owner_user_id: str | N
             "access": access,
             "openai_provider": {
                 "current_base_urls": provider_urls,
-                "desired_base_urls": [DEFAULT_OPENAI_PROVIDER_BASE_URL],
-                "ready": provider_urls == [DEFAULT_OPENAI_PROVIDER_BASE_URL],
+                "desired_base_urls": (
+                    provider_urls
+                    if DEFAULT_OPENAI_PROVIDER_BASE_URL in provider_urls
+                    else [*provider_urls, DEFAULT_OPENAI_PROVIDER_BASE_URL]
+                ),
+                "ready": DEFAULT_OPENAI_PROVIDER_BASE_URL in provider_urls,
             },
             "resources": resource_plan,
             "ready": bool(resource_plan.get("ready") and not access.get("missing_models")),
@@ -203,13 +207,24 @@ def apply_activation(db: Path, resources_json: Path, owner_user_id: str | None, 
         access_backup = access_helper._backup_database(db, backup_dir)
         access_helper.apply_plan(conn, access_report)
         now = int(time.time())
+        provider_row = conn.execute(
+            "select value from config where key = ?", ("openai.api_base_urls",)
+        ).fetchone()
+        provider_urls = json.loads(provider_row[0]) if provider_row and provider_row[0] else []
+        api_keys_row = conn.execute(
+            "select value from config where key = ?", ("openai.api_keys",)
+        ).fetchone()
+        api_keys = json.loads(api_keys_row[0]) if api_keys_row and api_keys_row[0] else []
+        if DEFAULT_OPENAI_PROVIDER_BASE_URL not in provider_urls:
+            provider_urls.append(DEFAULT_OPENAI_PROVIDER_BASE_URL)
+            api_keys.append(DEFAULT_OPENAI_PROVIDER_API_KEY)
         conn.execute(
             """
             INSERT INTO config (key, value, updated_at)
             VALUES (?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
             """,
-            ("openai.api_base_urls", json.dumps([DEFAULT_OPENAI_PROVIDER_BASE_URL]), now),
+            ("openai.api_base_urls", json.dumps(provider_urls), now),
         )
         conn.execute(
             """
@@ -217,7 +232,7 @@ def apply_activation(db: Path, resources_json: Path, owner_user_id: str | None, 
             VALUES (?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
             """,
-            ("openai.api_keys", json.dumps([DEFAULT_OPENAI_PROVIDER_API_KEY]), now),
+            ("openai.api_keys", json.dumps(api_keys), now),
         )
         resource_rows = resource_helper.build_rows(payload, owner)
         resource_backup = resource_helper._backup_database(db, backup_dir)

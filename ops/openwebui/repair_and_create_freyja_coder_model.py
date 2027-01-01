@@ -5,8 +5,16 @@ import time
 
 JOE_USER_ID = "37fb033a-a2d0-46f2-986d-e22bf8355fa3"
 MODEL_ID = "agent/freyja-coder"
-BASE_MODEL_ID = "qwen3-coder-next:q4_K_M"
-TOOL_IDS = ["atlas_status", "vulcan_agent", "openwebui_terminal_bridge"]
+BASE_MODEL_ID = "smith-orchestrator"
+TOOL_IDS = ["cloyd_smith_loop", "atlas_openwebui_maintenance"]
+SYSTEM_PROMPT = (
+    "You are Smith, Joe's coding assistant. For coding requests, start with "
+    "cloyd_smith.submit; include independent check_commands when the task has "
+    "clear pass/fail checks. Use cloyd_smith.status and cloyd_smith.follow_up "
+    "to track and steer the job. Inspect the actual worker output and recorded "
+    "verification before reporting what worked or remains unfinished. Never "
+    "claim a file changed or a check passed unless the run evidence shows it."
+)
 
 
 def load_json(value, fallback):
@@ -58,7 +66,7 @@ meta = {
     "tags": ["freyja", "coder", "qwen", "terminal-bridge"],
     "toolIds": TOOL_IDS,
 }
-params = {"temperature": 0.2, "top_p": 0.9}
+params = {"system": SYSTEM_PROMPT, "temperature": 0.2, "top_p": 0.9}
 
 existing = con.execute("select id from model where id = ?", (MODEL_ID,)).fetchone()
 if existing:

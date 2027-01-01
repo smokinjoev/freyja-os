@@ -1,0 +1,16 @@
+[Unit]
+Description=Open WebUI private push adapter
+After=network.target
+
+[Service]
+WorkingDirectory=%h/freyja-os/deploy/openwebui-push
+Environment=PUBLIC_ORIGIN=https://atlas.tail3995b4.ts.net
+ExecStart=/usr/bin/node %h/freyja-os/deploy/openwebui-push/server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

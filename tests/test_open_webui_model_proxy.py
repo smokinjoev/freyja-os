@@ -21,6 +21,12 @@ def load_proxy_module():
     return module
 
 
+def make_handler(proxy):
+    handler = proxy.Handler.__new__(proxy.Handler)
+    handler.client_address = ("127.0.0.1", 12345)
+    return handler
+
+
 def test_open_webui_defaults_stay_on_model_proxy_until_freyja5_cutover() -> None:
     compose = yaml.safe_load(OPEN_WEBUI_COMPOSE.read_text(encoding="utf-8"))
     environment = compose["services"]["open-webui"]["environment"]
@@ -28,9 +34,9 @@ def test_open_webui_defaults_stay_on_model_proxy_until_freyja5_cutover() -> None
     env_example = OPEN_WEBUI_ENV_EXAMPLE.read_text(encoding="utf-8")
 
     assert environment["OPENAI_API_BASE_URL"] == "${OPENAI_API_BASE_URL:-http://model-proxy:8080/v1}"
-    assert environment["DEFAULT_MODELS"] == "${DEFAULT_MODELS:-qwen3.8:27b}"
+    assert environment["DEFAULT_MODELS"] == "${DEFAULT_MODELS:-agent/freyja}"
     assert "OPENAI_API_BASE_URL=http://model-proxy:8080/v1" in env_example
-    assert "DEFAULT_MODELS=qwen3.8:27b" in env_example
+    assert "DEFAULT_MODELS=agent/freyja" in env_example
     assert proxy_environment["PRIMARY_BASE_URL"] == "${OPENAI_PRIMARY_BASE_URL:-http://100.94.80.21:3939/v1}"
     assert proxy_environment["PRIMARY_API_KEY_FILE"] == "${OPENAI_PRIMARY_API_KEY_FILE_CONTAINER:-/run/secrets/nexus-token}"
     assert proxy_environment["CODER_BASE_URL"] == "${OPENAI_CODER_BASE_URL:-http://100.94.80.21:11436/v1}"
@@ -42,9 +48,11 @@ def test_open_webui_defaults_stay_on_model_proxy_until_freyja5_cutover() -> None
     assert "OPEN_WEBUI_CODER_MODELS=qwen3-coder-next:q4_K_M" in env_example
     assert "OPEN_WEBUI_PRIMARY_MODEL_ALIASES=qwen3.8:27b=external-ollama/qwen3.8:27b" in env_example
     assert "OPEN_WEBUI_FREYJA5_BASE_URL=http://100.94.80.21:8512/v1" in env_example
-    assert "OPEN_WEBUI_FREYJA5_AGENT_MODELS=agent/freyja,agent/cloyd-gibbler,agent/freyja-coder,agent/benedict,agent/benedict-paralegal,agent/agent-47,agent/jennacide" in env_example
+    assert "OPEN_WEBUI_FREYJA5_AGENT_MODELS=agent/freyja,agent/cloyd-gibbler,agent/benedict,agent/agent-47,agent/jennacide" in env_example
+    assert proxy_environment["QWEN4_BASE_URL"] == "${OPENAI_QWEN4_BASE_URL:-http://100.94.80.21:11437/v1}"
+    assert proxy_environment["QWEN4_MODELS"] == "${OPEN_WEBUI_QWEN4_MODELS:-qwen4:35b-a3b-q4_K_M}"
     assert "OPEN_WEBUI_FREYJA_CORE_BASE_URL=http://100.115.228.56:8510/v1" in env_example
-    assert "OPEN_WEBUI_FREYJA_CORE_MODELS=freyja-core" in env_example
+    assert "OPEN_WEBUI_FREYJA_CORE_MODELS=__internal_freyja_core__" in env_example
     assert proxy_environment["FREYJA5_BASE_URL"] == "${OPEN_WEBUI_FREYJA5_BASE_URL:-http://100.94.80.21:8512/v1}"
     assert proxy_environment["FREYJA_CORE_BASE_URL"] == "${OPEN_WEBUI_FREYJA_CORE_BASE_URL:-http://100.115.228.56:8510/v1}"
     assert "DEFAULT_MODELS=freyja-5" not in env_example
@@ -57,7 +65,7 @@ def test_open_webui_defaults_stay_on_model_proxy_until_freyja5_cutover() -> None
 
 def test_proxy_aliases_openwebui_model_ids_to_nexus_model_ids() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler.headers = {"content-type": "application/json"}
     sent = {}
 
@@ -105,7 +113,7 @@ def test_open_webui_compose_runs_open_terminal_internally() -> None:
     env_example = OPEN_WEBUI_ENV_EXAMPLE.read_text(encoding="utf-8")
 
     assert set(open_webui["depends_on"]) == {"model-proxy", "terminals"}
-    assert terminals["image"] == "ghcr.io/open-webui/terminals:latest"
+    assert terminals["image"].startswith("ghcr.io/open-webui/terminals@sha256:")
     assert terminals["environment"]["TERMINALS_API_KEY"] == "${TERMINALS_API_KEY:-not-configured}"
     assert "/var/run/docker.sock:/var/run/docker.sock" in terminals["volumes"]
     assert "ports" not in terminals
@@ -115,11 +123,12 @@ def test_open_webui_compose_runs_open_terminal_internally() -> None:
 
 def test_proxy_model_listing_skips_invalid_upstream_json() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     sent = {}
 
     responses = iter(
         (
+            (599, {"content-type": "application/json"}, b"{}"),
             (200, {"content-type": "application/json"}, b"not-json"),
             (599, {"content-type": "application/json"}, b"{}"),
             (
@@ -144,7 +153,7 @@ def test_proxy_model_listing_skips_invalid_upstream_json() -> None:
 
 def test_proxy_model_listing_uses_bounded_upstream_timeout() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     calls = []
     sent = {}
 
@@ -158,19 +167,20 @@ def test_proxy_model_listing_uses_bounded_upstream_timeout() -> None:
     handler._proxy_models()
 
     assert sent["status"] == 503
-    assert len(calls) == 5
+    assert len(calls) == 6
     assert all(call[-1]["timeout"] == proxy.MODEL_LIST_TIMEOUT_SECONDS for call in calls)
 
 
 def test_proxy_model_listing_includes_reachable_freyja5_agent_models() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     sent = {}
 
     responses = iter(
         (
             (200, {"content-type": "application/json"}, json.dumps({"data": [{"id": "qwen3.8:27b"}]}).encode("utf-8")),
             (200, {"content-type": "application/json"}, json.dumps({"data": [{"id": "qwen3-coder-next:q4_K_M"}]}).encode("utf-8")),
+            (200, {"content-type": "application/json"}, json.dumps({"data": [{"id": "qwen4:35b-a3b-q4_K_M"}]}).encode("utf-8")),
             (200, {"content-type": "application/json"}, json.dumps({"data": [{"id": "qwen2.5:7b"}]}).encode("utf-8")),
             (
                 200,
@@ -200,6 +210,7 @@ def test_proxy_model_listing_includes_reachable_freyja5_agent_models() -> None:
 
     model_ids = {model["id"] for model in sent["body"]["data"]}
     assert sent["status"] == 200
+    assert "qwen4:35b-a3b-q4_K_M" in model_ids
     assert "qwen3.8:27b" in model_ids
     assert "qwen3-coder-next:q4_K_M" in model_ids
     assert "qwen2.5:7b" in model_ids
@@ -210,7 +221,7 @@ def test_proxy_model_listing_includes_reachable_freyja5_agent_models() -> None:
 
 def test_proxy_forwards_freyja5_agent_chat_without_unloading_vulcan() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler.command = "POST"
     handler.path = "/v1/chat/completions"
     body = json.dumps({"model": "agent/freyja", "messages": [{"role": "user", "content": "hello"}]}).encode("utf-8")
@@ -237,7 +248,7 @@ def test_proxy_forwards_freyja5_agent_chat_without_unloading_vulcan() -> None:
 
 def test_proxy_routes_tool_enabled_freyja5_agent_chat_to_tool_model() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler.command = "POST"
     handler.path = "/v1/chat/completions"
     payload = {
@@ -278,7 +289,7 @@ def test_proxy_routes_tool_enabled_freyja5_agent_chat_to_tool_model() -> None:
 
 def test_proxy_routes_coder_model_to_dedicated_runtime_without_primary_unload() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler.command = "POST"
     handler.path = "/v1/chat/completions"
     payload = {"model": "qwen3-coder-next:q4_K_M", "messages": [{"role": "user", "content": "code"}]}
@@ -314,7 +325,7 @@ def test_proxy_routes_coder_model_to_dedicated_runtime_without_primary_unload() 
 
 def test_proxy_forwards_freyja_core_chat_without_unloading_vulcan() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler.command = "POST"
     handler.path = "/v1/chat/completions"
     body = json.dumps({"model": "freyja-core", "messages": [{"role": "user", "content": "How is Vulcan doing?"}]}).encode("utf-8")
@@ -360,7 +371,7 @@ def test_probe_failure_unloads_loaded_primary_model() -> None:
             return 200, {}, json.dumps({"done": True, "done_reason": "unload"}).encode("utf-8")
         return 599, {}, b""
 
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler._ollama = fake_ollama
 
     assert handler._primary_model_loaded("gpt-oss:120b") is True
@@ -387,7 +398,7 @@ def test_unload_preserves_compatible_chat_and_coder_residents() -> None:
             ).encode("utf-8")
         return 200, {}, json.dumps({"done": True}).encode("utf-8")
 
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler._ollama = fake_ollama
 
     handler._unload_other_primary_models("qwen3.8:27b")
@@ -414,7 +425,7 @@ def test_unload_still_removes_noncompatible_primary_residents() -> None:
             ).encode("utf-8")
         return 200, {}, json.dumps({"done": True}).encode("utf-8")
 
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler._ollama = fake_ollama
 
     handler._unload_other_primary_models("qwen2.5vl:72b")
@@ -432,7 +443,7 @@ def test_probe_success_accepts_completed_generation() -> None:
         assert timeout == proxy.PROBE_TIMEOUT_SECONDS
         return 200, {}, json.dumps({"done": True, "response": "ok"}).encode("utf-8")
 
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     handler._ollama = fake_ollama
 
     assert handler._probe_primary_model("gpt-oss:120b") is True
@@ -440,7 +451,7 @@ def test_probe_success_accepts_completed_generation() -> None:
 
 def test_guarded_large_models_reject_streaming_requests() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     payload = {
         "model": "gpt-oss:120b",
         "messages": [{"role": "user", "content": "Write a short answer."}],
@@ -454,7 +465,7 @@ def test_guarded_large_models_reject_streaming_requests() -> None:
 
 def test_guarded_large_models_reject_tiny_output_budgets() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     payload = {
         "model": "gpt-oss:120b",
         "messages": [{"role": "user", "content": "Write a short answer."}],
@@ -469,7 +480,7 @@ def test_guarded_large_models_reject_tiny_output_budgets() -> None:
 
 def test_guarded_large_models_allow_plain_non_streaming_requests_without_tiny_budget() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     payload = {
         "model": "gpt-oss:120b",
         "messages": [{"role": "user", "content": "Write a short answer."}],
@@ -482,7 +493,7 @@ def test_guarded_large_models_allow_plain_non_streaming_requests_without_tiny_bu
 
 def test_routes_tool_payload_away_from_vision_model() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     payload = {
         "model": "qwen2.5vl:72b",
         "messages": [{"role": "user", "content": "What time is it?"}],
@@ -494,7 +505,7 @@ def test_routes_tool_payload_away_from_vision_model() -> None:
 
 def test_routes_plain_text_payload_to_hot_text_model() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     payload = {
         "model": "qwen2.5vl:72b",
         "messages": [{"role": "user", "content": "Write a short greeting."}],
@@ -505,7 +516,7 @@ def test_routes_plain_text_payload_to_hot_text_model() -> None:
 
 def test_routes_image_payload_to_vision_model() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     payload = {
         "model": "qwen3.8:27b",
         "messages": [
@@ -524,7 +535,7 @@ def test_routes_image_payload_to_vision_model() -> None:
 
 def test_routes_pdf_payload_to_vision_model() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     payload = {
         "model": "qwen3.8:27b",
         "messages": [
@@ -543,7 +554,7 @@ def test_routes_pdf_payload_to_vision_model() -> None:
 
 def test_promotes_reasoning_to_content_when_upstream_content_is_empty() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     body = json.dumps(
         {
             "choices": [
@@ -567,7 +578,7 @@ def test_promotes_reasoning_to_content_when_upstream_content_is_empty() -> None:
 
 def test_does_not_promote_truncated_reasoning_to_content() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     body = json.dumps(
         {
             "choices": [
@@ -591,7 +602,7 @@ def test_does_not_promote_truncated_reasoning_to_content() -> None:
 
 def test_keeps_existing_content_when_reasoning_is_also_present() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     body = json.dumps(
         {
             "choices": [
@@ -614,7 +625,7 @@ def test_keeps_existing_content_when_reasoning_is_also_present() -> None:
 
 def test_guarded_large_models_block_truncated_empty_visible_content() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     body = json.dumps(
         {
             "choices": [
@@ -637,7 +648,7 @@ def test_guarded_large_models_block_truncated_empty_visible_content() -> None:
 
 def test_guarded_large_models_block_repetitive_visible_content() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     body = json.dumps(
         {
             "choices": [
@@ -659,7 +670,7 @@ def test_guarded_large_models_block_repetitive_visible_content() -> None:
 
 def test_guarded_large_models_allow_clean_visible_content() -> None:
     proxy = load_proxy_module()
-    handler = proxy.Handler.__new__(proxy.Handler)
+    handler = make_handler(proxy)
     body = json.dumps(
         {
             "choices": [

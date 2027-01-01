@@ -37,8 +37,8 @@ def test_inference_policy_audit_is_secret_free_and_complete() -> None:
 def test_inference_policy_audit_lists_required_model_profiles() -> None:
     profiles = _module().build_audit()["model_profiles"]
 
-    assert set(profiles) == {"coding", "fast_chat", "strong_reasoning", "vision_documents"}
-    assert set(profiles.values()) == {"qwen3.8:27b"}
+    assert set(profiles) == {"freyja_chat", "qwen4_agent"}
+    assert set(profiles.values()) == {"qwen4:35b-a3b-q4_K_M"}
 
 
 def test_inference_policy_audit_writes_report(tmp_path: Path, capsys) -> None:

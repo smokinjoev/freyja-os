@@ -123,7 +123,7 @@ def test_terminal_smith_ping_waits_for_qwen_response_marker(tmp_path, monkeypatc
     assert result["expected"] == "SMITH_READY_test"
 
 
-def test_terminal_smith_config_prefers_tailscale_serve_url(monkeypatch) -> None:
+def test_terminal_smith_config_uses_dedicated_terminal_url(monkeypatch) -> None:
     monkeypatch.delenv("AGENT_SMITH_TERMINAL_URL", raising=False)
 
     def fake_run(args, **_kwargs):
@@ -134,7 +134,7 @@ def test_terminal_smith_config_prefers_tailscale_serve_url(monkeypatch) -> None:
 
     config = TerminalSmithConfig.from_environment(repository_root="/repo")
 
-    assert config.terminal_url == "https://iris.tail3995b4.ts.net/"
+    assert config.terminal_url == "https://iris.tail3995b4.ts.net:10001/"
     assert config.workdir == "/repo"
     assert config.context_window_size == 16384
 
@@ -159,7 +159,8 @@ def test_agent_runs_page_exposes_terminal_smith_controls() -> None:
     assert "id=\"worker-output-panel\"" in page.text
     assert "Coding Worker Output" in page.text
     assert "/agent-runs/api/worker-output" in page.text
-    assert "Open Worker Session" in page.text
+    assert "Open Live Worker Session" in page.text
+    assert "liveOpenCodeSessionUrl(session, run.working_directory)" in page.text
     assert "height: 112px" in page.text
     assert "/agent-runs/api/terminal-smith/health" in page.text
     assert "preservedHealthPanels" in page.text

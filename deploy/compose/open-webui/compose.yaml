@@ -1,32 +1,36 @@
 name: freyja-open-webui-atlas
-
 services:
   model-proxy:
     image: python:3.12-alpine
     restart: unless-stopped
     command:
-      - python
-      - /app/model-proxy.py
+    - python
+    - /app/model-proxy.py
     environment:
-      APPROVED_MODELS: ${OPEN_WEBUI_APPROVED_MODELS:-qwen3.8:27b,qwen2.5vl:72b,qwen3:30b-a3b,qwen3-coder-next:q4_K_M,gpt-oss:20b,gpt-oss-freyja:20b-analysis-prefill,gpt-oss:120b}
+      APPROVED_MODELS: ${OPEN_WEBUI_APPROVED_MODELS:-qwen3.8:27b,qwen2.5vl:72b,qwen3:30b-a3b,qwen3-coder-next:q4_K_M,gpt-oss:20b,gpt-oss-freyja:20b-analysis-prefill,gpt-oss:120b,smith-orchestrator}
       FALLBACK_MODELS: ${OPEN_WEBUI_FALLBACK_MODELS:-qwen2.5:7b}
+      QWEN4_BASE_URL: ${OPEN_WEBUI_QWEN4_BASE_URL:-http://100.94.80.21:11437/v1}
       PRIMARY_BASE_URL: ${OPENAI_PRIMARY_BASE_URL:-http://100.94.80.21:3939/v1}
       PRIMARY_API_KEY: ${OPENAI_PRIMARY_API_KEY:-not-needed}
       PRIMARY_API_KEY_FILE: ${OPENAI_PRIMARY_API_KEY_FILE_CONTAINER:-/run/secrets/nexus-token}
       PRIMARY_OLLAMA_BASE_URL: ${OPENAI_PRIMARY_OLLAMA_BASE_URL:-http://100.94.80.21:11434}
-      PRIMARY_MODEL_ALIASES: ${OPEN_WEBUI_PRIMARY_MODEL_ALIASES:-qwen3.8:27b=external-ollama/qwen3.8:27b,qwen2.5vl:72b=external-ollama/qwen2.5vl:72b,qwen3:30b-a3b=external-ollama/qwen3:30b-a3b,qwen3-coder-next:q4_K_M=external-ollama/qwen3-coder-next:q4_K_M,gpt-oss:20b=external-ollama/gpt-oss:20b,gpt-oss:120b=external-ollama/gpt-oss:120b}
+      PRIMARY_MODEL_ALIASES: ${OPEN_WEBUI_PRIMARY_MODEL_ALIASES:-qwen3.8:27b=external-ollama/qwen3.8:27b,qwen2.5vl:72b=external-ollama/qwen2.5vl:72b,qwen3:30b-a3b=external-ollama/qwen3:30b-a3b,qwen3-coder-next:q4_K_M=external-ollama/qwen3-coder-next:q4_K_M,gpt-oss:20b=external-ollama/gpt-oss:20b,gpt-oss:120b=external-ollama/gpt-oss:120b,smith-orchestrator=cliproxy/gpt-6.2-sol}
       CODER_BASE_URL: ${OPENAI_CODER_BASE_URL:-http://100.94.80.21:11436/v1}
       CODER_API_KEY: ${OPENAI_CODER_API_KEY:-not-needed}
       CODER_OLLAMA_BASE_URL: ${OPENAI_CODER_OLLAMA_BASE_URL:-http://100.94.80.21:11436}
       CODER_MODELS: ${OPEN_WEBUI_CODER_MODELS:-qwen3-coder-next:q4_K_M}
+      QWEN4_BASE_URL: ${OPENAI_QWEN4_BASE_URL:-http://100.94.80.21:11437/v1}
+      QWEN4_API_KEY: ${OPENAI_QWEN4_API_KEY:-ollama}
+      QWEN4_MODELS: ${OPEN_WEBUI_QWEN4_MODELS:-qwen4:35b-a3b-q4_K_M}
       FALLBACK_BASE_URL: ${OPENAI_FALLBACK_BASE_URL:-http://100.115.228.56:11434/v1}
       FALLBACK_API_KEY: ${OPENAI_FALLBACK_API_KEY:-not-needed}
       FREYJA5_BASE_URL: ${OPEN_WEBUI_FREYJA5_BASE_URL:-http://100.94.80.21:8512/v1}
       FREYJA5_API_KEY: ${OPEN_WEBUI_FREYJA5_API_KEY:-not-needed}
-      FREYJA5_AGENT_MODELS: ${OPEN_WEBUI_FREYJA5_AGENT_MODELS:-agent/freyja,agent/cloyd-gibbler,agent/freyja-coder,agent/benedict,agent/benedict-paralegal,agent/agent-47,agent/jennacide}
+      FREYJA5_AGENT_MODELS: ${OPEN_WEBUI_FREYJA5_AGENT_MODELS:-agent/freyja,agent/cloyd-gibbler,agent/benedict,agent/agent-47,agent/jennacide}
+      WORKSPACE_MODEL_IDS: ${OPEN_WEBUI_WORKSPACE_MODEL_IDS:-agent/freyja,agent/cloyd-gibbler,agent/benedict,agent/agent-47,agent/jennacide,agent/freyja-coder,agent/benedict-paralegal}
       FREYJA_CORE_BASE_URL: ${OPEN_WEBUI_FREYJA_CORE_BASE_URL:-http://100.115.228.56:8510/v1}
       FREYJA_CORE_API_KEY: ${OPEN_WEBUI_FREYJA_CORE_API_KEY:-not-needed}
-      FREYJA_CORE_MODELS: ${OPEN_WEBUI_FREYJA_CORE_MODELS:-freyja-core}
+      FREYJA_CORE_MODELS: ${OPEN_WEBUI_FREYJA_CORE_MODELS:-__internal_freyja_core__}
       MODEL_LIST_TIMEOUT_SECONDS: ${OPEN_WEBUI_MODEL_LIST_TIMEOUT_SECONDS:-5}
       PROBE_MODELS: ${OPEN_WEBUI_PROBE_MODELS:-gpt-oss:120b}
       COMPATIBLE_RESIDENT_MODELS: ${OPEN_WEBUI_COMPATIBLE_RESIDENT_MODELS:-qwen3.8:27b,qwen3-coder-next:q4_K_M}
@@ -36,29 +40,45 @@ services:
       VISION_MODELS: ${OPEN_WEBUI_VISION_MODELS:-qwen2.5vl:72b}
       TEXT_MODEL: ${OPEN_WEBUI_TEXT_MODEL:-qwen3.8:27b}
       TOOL_MODEL: ${OPEN_WEBUI_TOOL_MODEL:-qwen3.8:27b}
+      PRIMARY_TOOL_MODELS: ${OPEN_WEBUI_PRIMARY_TOOL_MODELS:-gpt-oss:20b,smith-orchestrator}
+      PRIMARY_NO_UNLOAD_MODELS: ${OPEN_WEBUI_PRIMARY_NO_UNLOAD_MODELS:-smith-orchestrator}
     volumes:
-      - ./model-proxy.py:/app/model-proxy.py:ro
-      - ${OPENAI_PRIMARY_API_KEY_FILE:-/dev/null}:${OPENAI_PRIMARY_API_KEY_FILE_CONTAINER:-/run/secrets/nexus-token}:ro
-
+    - ./model-proxy.py:/app/model-proxy.py:ro
+    - ${OPENAI_PRIMARY_API_KEY_FILE:-/dev/null}:${OPENAI_PRIMARY_API_KEY_FILE_CONTAINER:-/run/secrets/nexus-token}:ro
   open-webui:
-    image: ghcr.io/open-webui/open-webui:main
+    image: ghcr.io/open-webui/open-webui@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076
     restart: unless-stopped
     command:
-      - bash
-      - -lc
-      - python /app/patches/patch_model_tool_defaults.py && bash start.sh
+    - bash
+    - -lc
+    - python /app/patches/patch_model_tool_defaults.py && bash start.sh
     ports:
-      - "${OPEN_WEBUI_BIND_IP:-0.0.0.0}:${OPEN_WEBUI_HOST_PORT:-3000}:8080"
+      - "${OPEN_WEBUI_BIND_IP:-127.0.0.1}:${OPEN_WEBUI_HOST_PORT:-3001}:8080"
     environment:
       WEBUI_AUTH: ${WEBUI_AUTH:-true}
       ENABLE_API_KEYS: ${ENABLE_API_KEYS:-true}
       WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?set WEBUI_SECRET_KEY in deploy/compose/open-webui/.env}
+      WEBUI_URL: ${WEBUI_URL:-http://localhost:3001}
+      ENABLE_OAUTH: ${ENABLE_OAUTH:-false}
+      ENABLE_OAUTH_SIGNUP: ${ENABLE_OAUTH_SIGNUP:-false}
+      ENABLE_LOGIN_FORM: ${ENABLE_LOGIN_FORM:-true}
+      OAUTH_AUTO_REDIRECT: ${OAUTH_AUTO_REDIRECT:-false}
+      OAUTH_MERGE_ACCOUNTS_BY_EMAIL: ${OAUTH_MERGE_ACCOUNTS_BY_EMAIL:-false}
+      OAUTH_PROVIDER_NAME: ${OAUTH_PROVIDER_NAME:-Freyja}
+      OPENID_PROVIDER_URL: ${OPENID_PROVIDER_URL:-}
+      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-}
+      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
+      OAUTH_SCOPES: ${OAUTH_SCOPES:-openid email profile}
+      OPENID_REDIRECT_URI: ${OPENID_REDIRECT_URI:-}
+      ENABLE_OAUTH_ID_TOKEN_COOKIE: ${ENABLE_OAUTH_ID_TOKEN_COOKIE:-false}
       OPENAI_API_BASE_URL: ${OPENAI_API_BASE_URL:-http://model-proxy:8080/v1}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in deploy/compose/open-webui/.env}
-      ENABLE_OLLAMA_API: ${ENABLE_OLLAMA_API:-false}
-      OLLAMA_BASE_URLS: ${OLLAMA_BASE_URLS:-}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
-      DEFAULT_MODELS: ${DEFAULT_MODELS:-qwen3.8:27b}
+      OPENAI_API_BASE_URLS: ${OPENAI_API_BASE_URLS:-http://model-proxy:8080/v1;http://100.115.228.56:10100/v1}
+      OPENAI_API_KEYS: ${OPENAI_API_KEY};${OPENCODEX_API_KEY}
+      ENABLE_OLLAMA_API: ${ENABLE_OLLAMA_API:-true}
+      OLLAMA_BASE_URLS: ${OLLAMA_BASE_URLS:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      DEFAULT_MODELS: ${DEFAULT_MODELS:-agent/freyja}
       RAG_EMBEDDING_ENGINE: ${RAG_EMBEDDING_ENGINE:-}
       RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-}
       RAG_EMBEDDING_MODEL_AUTO_UPDATE: ${RAG_EMBEDDING_MODEL_AUTO_UPDATE:-false}
@@ -68,47 +88,44 @@ services:
       AIOHTTP_CLIENT_TIMEOUT: ${AIOHTTP_CLIENT_TIMEOUT:-1800}
       AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST: ${AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST:-15}
       AIOHTTP_CLIENT_TIMEOUT_OPENAI_MODEL_LIST: ${AIOHTTP_CLIENT_TIMEOUT_OPENAI_MODEL_LIST:-15}
-      TERMINAL_SERVER_CONNECTIONS: >-
-        [{
-          "id": "terminals",
-          "name": "Terminals",
-          "enabled": true,
-          "url": "http://terminals:3000",
-          "key": "${TERMINALS_API_KEY:-not-configured}",
-          "auth_type": "bearer",
-          "config": {
-            "access_grants": [{
-              "principal_type": "user",
-              "principal_id": "*",
-              "permission": "read"
-            }]
-          }
-        }]
+      TERMINAL_SERVER_CONNECTIONS: "[{\n  \"id\": \"terminals\",\n  \"name\": \"Terminals\"\
+        ,\n  \"enabled\": true,\n  \"url\": \"http://terminals:3000\",\n  \"key\"\
+        : \"${TERMINALS_API_KEY:-not-configured}\",\n  \"auth_type\": \"bearer\",\n\
+        \  \"config\": {\n    \"access_grants\": [{\n      \"principal_type\": \"\
+        user\",\n      \"principal_id\": \"*\",\n      \"permission\": \"read\"\n\
+        \    }]\n  }\n}]"
+    networks:
+    - default
+    - photo-search-network
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+    - host.docker.internal:host-gateway
     volumes:
-      - open-webui:/app/backend/data
-      - ../../../ops/openwebui/patch_model_tool_defaults.py:/app/patches/patch_model_tool_defaults.py:ro
+    - open-webui:/app/backend/data
+    - ../../../ops/openwebui/patch_model_tool_defaults.py:/app/patches/patch_model_tool_defaults.py:ro
+    - ${OPEN_WEBUI_MUSICGEN_CACHE_PATH:-/home/joe/.cache/huggingface/hub/models--facebook--musicgen-small}:/app/musicgen-model-cache:ro
+    - /home/joe/librechat/images/neo:/app/backend/open_webui/static/neo:ro
     depends_on:
-      - model-proxy
-      - terminals
-
+    - model-proxy
+    - terminals
   terminals:
-    image: ghcr.io/open-webui/terminals:latest
+    image: ghcr.io/open-webui/terminals@sha256:400ccaf3885e0e92a1c63e0b6738400370f4c6b1446db45e14168af9fceb5294
     restart: unless-stopped
     environment:
       TERMINALS_BACKEND: docker
       TERMINALS_API_KEY: ${TERMINALS_API_KEY:-not-configured}
-      TERMINALS_IMAGE: ghcr.io/open-webui/open-terminal:latest
+      TERMINALS_IMAGE: ghcr.io/open-webui/open-terminal@sha256:74e2f81fccdaf20e0b2e0bf2188ccfe4dbe826e4cce615644ffeefce503cf19c
       TERMINALS_NETWORK: freyja-open-webui-atlas_default
       TERMINALS_IDLE_TIMEOUT_MINUTES: ${TERMINALS_IDLE_TIMEOUT_MINUTES:-30}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - terminals-data:/app/data
+    - /var/run/docker.sock:/var/run/docker.sock
+    - terminals-data:/app/data
     read_only: false
     security_opt:
-      - no-new-privileges:true
-
+    - no-new-privileges:true
 volumes:
-  open-webui:
-  terminals-data:
+  open-webui: null
+  terminals-data: null
+networks:
+  photo-search-network:
+    external: true
+    name: freyja-hub_lobe-network

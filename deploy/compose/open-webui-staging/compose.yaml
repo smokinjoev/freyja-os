@@ -1,0 +1,81 @@
+# v0.13.5 STAGING candidate — local-only port 3009, SEPARATE data copy.
+# Mirrors the effective production config of freyja-open-webui-atlas
+# (see /home/joe/freyja-os/deploy/compose/open-webui/{compose.yaml,neo-media.override.json}),
+# with these staging differences:
+#   - name: freyja-open-webui-staging (isolated project; own container name)
+#   - port 3009:8080 (local-only, never published on the public interface)
+#   - data: independent 2026-12-02 11:48 extraction of the production volume
+#     (a v0.13.5 migration here must NOT touch the production database)
+#   - restart: "no" (candidate dies with a failed patch — no zombie restarts)
+#   - photo-search-network omitted (not needed for verification)
+# The image is already present locally (v0.13.5); no network pull required.
+name: freyja-open-webui-staging
+
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.13.5
+    container_name: freyja-open-webui-staging
+    restart: "no"
+    ports:
+      - "3009:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command:
+      - bash
+      - -lc
+      - python /app/patches/hermes-feedback/patch_openweb_feedback.py && python /app/patches/patch_model_tool_defaults.py && bash start.sh
+    environment:
+      AIOHTTP_CLIENT_TIMEOUT: "1800"
+      AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST: "15"
+      AIOHTTP_CLIENT_TIMEOUT_OPENAI_MODEL_LIST: "15"
+      ANONYMIZED_TELEMETRY: "false"
+      AUXILIARY_EMBEDDING_MODEL: TaylorAI/bge-micro-v2
+      BYPASS_EMBEDDING_AND_RETRIEVAL: "true"
+      DEFAULT_MODELS: qwen3.8:27b
+      DO_NOT_TRACK: "true"
+      DOCKER: "true"
+      ENABLE_API_KEYS: "true"
+      ENABLE_OLLAMA_API: "true"
+      ENV: staging
+      HF_HOME: /app/backend/data/cache/embedding/models
+      HOME: /root
+      LANG: C.UTF-8
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_BASE_URLS: http://host.docker.internal:11434
+      OPENAI_API_BASE_URL: http://model-proxy:8080/v1
+      OPENAI_API_KEY: not-needed
+      PYTHONUNBUFFERED: "1"
+      RAG_EMBEDDING_MODEL_AUTO_UPDATE: "false"
+      SCARF_NO_ANALYTICS: "true"
+      SENTENCE_TRANSFORMERS_HOME: /app/backend/data/cache/embedding/models
+      TERMINAL_SERVER_CONNECTIONS: '[{"id": "terminals", "name": "Terminals", "enabled": true, "url": "http://terminals:3000", "key": "replace-with-random-secret", "auth_type": "bearer", "config": {"access_grants": [{"principal_type": "user", "principal_id": "*", "permission": "read"}]}}]'
+      TIKTOKEN_CACHE_DIR: /app/backend/data/cache/tiktoken
+      TIKTOKEN_ENCODING_NAME: cl100k_base
+      USE_CUDA_DOCKER: "false"
+      USE_OLLAMA_DOCKER: "false"
+      UV_LINK_MODE: copy
+      WEBUI_AUTH: "true"
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?required — set from production .env at compose time; value never stored here}
+    volumes:
+      - /home/joe/hermes-family/backups/open-webui-upgrade-0.13.5-20261202-114829/staging-data/backend/data:/app/backend/data
+      - /home/joe/freyja-os/ops/openwebui/patch_model_tool_defaults.py:/app/patches/patch_model_tool_defaults.py:ro
+      - /home/joe/hermes-family/openweb-feedback:/app/patches/hermes-feedback:ro
+    # NOTE: model-proxy and terminals run in the freyja-open-webui-atlas project;
+    # they are only needed by name on the shared network, not as project services.
+    networks:
+      - default
+      - upstream
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+networks:
+  default:
+    external: true
+    name: freyja-open-webui-atlas_default
+  upstream:
+    external: true
+    name: freyja-hub_lobe-network

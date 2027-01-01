@@ -41,17 +41,12 @@ smith_shepherd:
   disabled_launch_agents:
     - com.freyja-os.road-mode
   managed_compose:
-    - id: freyja6-base
-      project_dir: /Users/freyja/freyja-os
-      env_file: deploy/compose/freyja6/.env
-      files:
-        - deploy/compose/freyja6/compose.yaml
-      repair: false
     - id: open-webui-atlas
-      project_dir: /Users/freyja/freyja-os
-      env_file: deploy/compose/open-webui/.env
+      ssh_host: joe@100.119.235.114
+      project_dir: /home/joe/freyja-os
+      env_file: /home/joe/freyja-os/deploy/compose/open-webui/.env
       files:
-        - deploy/compose/open-webui/compose.yaml
+        - /home/joe/freyja-os/deploy/compose/open-webui/compose.yaml
       repair: false
   denies:
     - automatic_repair

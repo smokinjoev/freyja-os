@@ -36,6 +36,20 @@ from freyja.tools.opencode_runtime import (
     _opencode_status,
     _opencode_stop,
 )
+from freyja.tools.cloyd_smith_loop import (
+    _cloyd_smith_follow_up,
+    _cloyd_smith_mark_done,
+    _cloyd_smith_replace,
+    _cloyd_smith_status,
+    _cloyd_smith_stop,
+    _cloyd_smith_submit,
+)
+from freyja.tools.pi_worker_runtime import (
+    pi_worker_feedback,
+    pi_worker_start,
+    pi_worker_status,
+    pi_worker_stop,
+)
 
 logger = logging.getLogger(__name__)
 opencode_feedback = OpenCodeFeedback()
@@ -45,6 +59,8 @@ DEFAULT_CORE_MODEL = "@preset/freyja-fast-local"
 DEFAULT_CORE_PORT = 8510
 DEFAULT_TIMEZONE = "America/New_York"
 CORE_TOOL_NAMES = (
+    "app.preview",
+    "app.install",
     "status.check",
     "calendar.resolve_date",
     "calendar.list_events",
@@ -58,6 +74,17 @@ CORE_TOOL_NAMES = (
     "opencode.status",
     "opencode.send",
     "opencode.read",
+    "smith.submit",
+    "smith.status",
+    "pi.start",
+    "pi.status",
+    "pi.feedback",
+    "pi.stop",
+    "cloyd_smith.submit",
+    "cloyd_smith.status",
+    "cloyd_smith.follow_up",
+    "cloyd_smith.stop",
+    "cloyd_smith.replace",
     "memory.search",
     "memory.write",
     "memory.delete",
@@ -189,10 +216,13 @@ def create_app() -> FastAPI:
 
     @app.get("/tools")
     async def list_core_tools() -> dict[str, Any]:
-        return {"ok": True, "tools": list(CORE_TOOL_NAMES)}
+        # Pi execution is available through the authenticated Smith MCP route.
+        return {"ok": True, "tools": [name for name in CORE_TOOL_NAMES if not name.startswith("pi.")]}
 
     @app.post("/tools/call")
     async def call_core_tool(request: CoreToolRequest) -> dict[str, Any]:
+        if request.tool.startswith("pi."):
+            raise HTTPException(status_code=403, detail="Use the authenticated Smith MCP route for Pi tools.")
         result = await call_tool(request.tool, request.arguments)
         if not result.get("ok", False):
             return result
@@ -241,6 +271,30 @@ app = create_app()
 async def call_tool(tool: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
     arguments = arguments or {}
     try:
+        if tool in {"app.preview", "app.install"}:
+            from freyja import app_installer
+            if tool == "app.preview":
+                return await asyncio.to_thread(app_installer.preview, str(arguments.get("app", "tether")))
+            return await asyncio.to_thread(app_installer.install, str(arguments.get("plan_id", "")))
+        smith_loop_tools = {
+            "cloyd_smith.submit": _cloyd_smith_submit,
+            "cloyd_smith.status": _cloyd_smith_status,
+            "cloyd_smith.follow_up": _cloyd_smith_follow_up,
+            "cloyd_smith.stop": _cloyd_smith_stop,
+            "cloyd_smith.replace": _cloyd_smith_replace,
+        }
+        if tool in smith_loop_tools:
+            tool_arguments = dict(arguments)
+            actor = str(tool_arguments.pop("client_subject", "agent:smith"))
+            tool_arguments.pop("client_type", None)
+            result = await smith_loop_tools[tool](
+                ToolExecutionRequest(
+                    tool_name=tool.replace(".", "_", 1),
+                    arguments=tool_arguments,
+                    actor=actor,
+                )
+            )
+            return result
         if tool == "status.check":
             return await status_check()
         if tool == "calendar.resolve_date":
@@ -257,6 +311,11 @@ async def call_tool(tool: str, arguments: dict[str, Any] | None = None) -> dict[
             return await home_assistant_list_states_tool(arguments)
         if tool.startswith("opencode."):
             return await opencode_tool(tool, arguments)
+        if tool in {"smith.submit", "smith.status"}:
+            from freyja.smith_handoff import submit, status
+            return submit(arguments) if tool == "smith.submit" else status(arguments)
+        if tool.startswith("pi."):
+            return pi_worker_tool(tool, arguments)
         if tool == "memory.search":
             return memory_search_tool(arguments)
         if tool == "memory.write":
@@ -389,6 +448,19 @@ async def opencode_tool(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
             feedback.pop("reason", None)
         result["feedback"] = feedback
     return result
+
+
+def pi_worker_tool(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    actions = {
+        "pi.start": pi_worker_start,
+        "pi.status": pi_worker_status,
+        "pi.feedback": pi_worker_feedback,
+        "pi.stop": pi_worker_stop,
+    }
+    action = actions.get(tool)
+    if action is None:
+        return {"ok": False, "error": f"Unsupported Pi worker action: {tool}"}
+    return action(arguments)
 
 
 def memory_search_tool(arguments: dict[str, Any]) -> dict[str, Any]:

@@ -55,7 +55,7 @@ def build_audit() -> dict[str, Any]:
     catalog_auth_required = catalog.get("http_status") == 401
 
     profiles = agents.get("model_profiles") or {}
-    expected_profiles = {"fast_chat", "strong_reasoning", "vision_documents", "coding"}
+    expected_profiles = {agent["model_profile"] for agent in agents["agents"]}
     checks = [
         {
             "name": "open_webui_uses_model_proxy",

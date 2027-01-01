@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PAGE = Path(__file__).with_name("index.html")
+PAGE = Path(__file__).with_name("gateway-index.html")
 
 
 def load_members(path):

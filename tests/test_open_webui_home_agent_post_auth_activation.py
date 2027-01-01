@@ -247,7 +247,7 @@ def test_post_auth_activation_apply_binds_access_and_resources(tmp_path: Path) -
     try:
         assert conn.execute('select count(*) from "group"').fetchone()[0] == 4
         assert conn.execute("select count(*) from group_member").fetchone()[0] == 4
-        assert conn.execute("select count(*) from access_grant").fetchone()[0] == 11
+        assert conn.execute("select count(*) from access_grant").fetchone()[0] == 10
         assert conn.execute("select count(*) from knowledge").fetchone()[0] == 3
         assert conn.execute("select count(*) from tool").fetchone()[0] == 6
         assert conn.execute("select count(*) from memory").fetchone()[0] == 4

@@ -53,6 +53,7 @@ class OpenRouterClient:
         model: str | None = None,
         tools_required: bool = False,
         images: list[ImageInput] | None = None,
+        tools: list[Any] | None = None,
     ) -> dict:
         target_model = model or self.model
         if not self.api_key:
@@ -85,6 +86,21 @@ class OpenRouterClient:
             ],
         }
 
+        if tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.input_schema or {"type": "object", "properties": {}},
+                    },
+                }
+                for tool in tools
+            ]
+            if tools_required:
+                payload["tool_choice"] = "required"
+
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
                 response = await client.post(
@@ -103,8 +119,11 @@ class OpenRouterClient:
         message = choice.get("message", {})
         usage = data.get("usage", {})
 
-        return {
+        result = {
             "model": data.get("model", target_model),
-            "response": message.get("content", ""),
+            "response": message.get("content") or "",
             "usage": usage,
         }
+        if message.get("tool_calls"):
+            result["tool_calls"] = message["tool_calls"]
+        return result

@@ -54,6 +54,16 @@ servers:
     consumers: scoped_agent_tool_grants
     egress: local_iris_service
 non_mcp_boundaries:
+  - id: atlas-gmail-inbox
+    host: atlas
+    protocol: builtin
+    role: owner-scoped Gmail inbox search and Spam handling
+    status: live
+    owns:
+      - email.read
+      - email.write
+    consumers: scoped_agent_tool_grants
+    egress: gmail_imap
   - id: vulcan-nexus
     host: vulcan
     protocol: openai-compatible

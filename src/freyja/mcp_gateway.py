@@ -15,6 +15,8 @@ class GatewayTool:
 
 
 TOOL_CATALOG = (
+    GatewayTool("app.preview", "system", "Preview the official Tether installer on Iris; returns a plan requiring local approval."),
+    GatewayTool("app.install", "system", "Install and launch Tether from a locally approved plan ID.", "write"),
     GatewayTool("status.check", "system", "Check Freyja Core and downstream service health."),
     GatewayTool("calendar.resolve_date", "calendar", "Resolve natural-language dates deterministically."),
     GatewayTool("calendar.list_events", "calendar", "List calendar events in an authorized time window."),
@@ -23,17 +25,32 @@ TOOL_CATALOG = (
     GatewayTool("home_assistant.read_state", "home", "Read one Home Assistant entity state."),
     GatewayTool("home_assistant.list_states", "home", "List read-only Home Assistant states."),
     GatewayTool("opencode.start", "coding", "Start the managed OpenCode session.", "write"),
+    GatewayTool("opencode.run", "coding", "Run a new coding task in an isolated OpenCode session.", "write"),
     GatewayTool("opencode.stop", "coding", "Stop the managed OpenCode session.", "write"),
     GatewayTool("opencode.status", "coding", "Read managed OpenCode session status."),
     GatewayTool("opencode.send", "coding", "Send work to the managed OpenCode session.", "write"),
     GatewayTool("opencode.read", "coding", "Read recent managed OpenCode output."),
+    GatewayTool("smith.submit", "coding", "Hand a coding goal to the single Hermes Smith supervisor.", "write"),
+    GatewayTool("smith.status", "coding", "Read a Hermes Smith handoff result."),
+    GatewayTool("pi.start", "coding", "Start one asynchronous Pi coding worker on Qwen4.", "write"),
+    GatewayTool("pi.status", "coding", "Read Pi worker state and recent log output."),
+    GatewayTool("pi.feedback", "coding", "Continue a finished Pi worker session with Smith's review and next direction.", "write"),
+    GatewayTool("pi.stop", "coding", "Stop a running Pi coding worker.", "write"),
+    GatewayTool("cloyd_smith.submit", "coding", "Create a monitored coding job for the Cloyd-Smith worker.", "write"),
+    GatewayTool("cloyd_smith.status", "coding", "Read Agent Runs queue and worker progress."),
+    GatewayTool("cloyd_smith.follow_up", "coding", "Give the active coding job corrective direction.", "write"),
+    GatewayTool("cloyd_smith.stop", "coding", "Stop a queued or running coding job.", "write"),
+    GatewayTool("cloyd_smith.replace", "coding", "Replace a blocked job with a narrower coding task.", "write"),
     GatewayTool("memory.search", "memory", "Search the caller's authorized local memory."),
     GatewayTool("memory.write", "memory", "Write an authorized local memory record.", "write"),
     GatewayTool("memory.delete", "memory", "Delete a caller-owned local memory record.", "destructive"),
 )
 
+FAMILY_TOOL_POLICY = ("status.*", "calendar.*", "home_assistant.*", "opencode.*", "memory.*")
+SMITH_TOOL_POLICY = ("status.check", "memory.search", "pi.*")
+
 AGENT_POLICIES: dict[str, tuple[str, ...]] = {
-    "freyja": ("*",),
+    "freyja": FAMILY_TOOL_POLICY + ("app.preview", "app.install"),
     "freyja-test": (
         "status.*",
         "calendar.resolve_date",
@@ -64,13 +81,11 @@ AGENT_POLICIES: dict[str, tuple[str, ...]] = {
         "memory.delete",
     ),
     "freyja61-coding": ("status.*", "opencode.status", "opencode.read", "memory.search"),
-    "cloyd-gibbler": ("status.*", "opencode.*", "memory.*"),
-    "smith": ("status.*", "opencode.*", "memory.search"),
-    "benedict": ("status.*", "calendar.resolve_date", "memory.*"),
-    # Agent 47 is the technical executor. It may inspect the managed coding
-    # session, but cannot start, stop, or send work without a later approval.
-    "agent-47": ("status.*", "opencode.status", "opencode.read", "memory.*"),
-    "jennacide": ("status.*", "memory.*"),
+    "cloyd-gibbler": FAMILY_TOOL_POLICY + ("smith.submit", "smith.status"),
+    "smith": SMITH_TOOL_POLICY,
+    "benedict": FAMILY_TOOL_POLICY,
+    "agent-47": FAMILY_TOOL_POLICY,
+    "jennacide": FAMILY_TOOL_POLICY,
     "benedict-paralegal": ("status.*",),
     "generic": ("status.*", "memory.search"),
 }

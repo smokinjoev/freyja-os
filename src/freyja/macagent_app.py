@@ -8,6 +8,7 @@ import socket
 import sqlite3
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Header, HTTPException
 
@@ -320,7 +321,16 @@ async def _music_write(request: MacAgentOperationRequest) -> dict[str, Any]:
 
     query = _required_string(request.arguments.get("query"), "query", max_length=240)
     destination = _optional_string(request.arguments.get("destination"), max_length=120)
-    script = _music_play_query_script(query=query, destination=destination)
+    station_url = _optional_string(request.arguments.get("url"), max_length=1000)
+    if station_url:
+        parsed = urlparse(station_url)
+        if parsed.scheme != "https" or parsed.hostname != "music.apple.com":
+            raise ValueError("Apple Music playback URL must use https://music.apple.com")
+    script = (
+        _music_play_url_script(url=station_url, destination=destination)
+        if station_url
+        else _music_play_query_script(query=query, destination=destination)
+    )
     stdout = await _osascript(script, timeout=max(10.0, settings.macagent_timeout_seconds))
     state, track, artist = _split_fields(stdout, 3)
     return {
@@ -328,6 +338,7 @@ async def _music_write(request: MacAgentOperationRequest) -> dict[str, Any]:
         "track": track,
         "artist": artist,
         "destination": destination or "",
+        "url": station_url or "",
     }
 
 
@@ -361,6 +372,31 @@ tell application "Music"
   if player state is stopped then
     return "stopped||FREYJA||||FREYJA||"
   end if
+  set trackName to name of current track
+  set artistName to artist of current track
+  return (player state as text) & "||FREYJA||" & trackName & "||FREYJA||" & artistName
+end tell
+"""
+
+
+def _music_play_url_script(*, url: str, destination: str | None) -> str:
+    url_text = _applescript_text(url)
+    destination_text = _applescript_text(destination or "")
+    return f"""
+tell application "Music"
+  activate
+  set targetDestination to {destination_text}
+  if targetDestination is not "" then
+    set matchingDevices to (every AirPlay device whose name contains targetDestination)
+    if (count of matchingDevices) is not 1 then error "AirPlay destination must match exactly one available device"
+    set current AirPlay devices to matchingDevices
+  end if
+
+  open location {url_text}
+  delay 2
+  if player state is stopped then play
+  delay 0.5
+  if player state is stopped then return "stopped||FREYJA||||FREYJA||"
   set trackName to name of current track
   set artistName to artist of current track
   return (player state as text) & "||FREYJA||" & trackName & "||FREYJA||" & artistName

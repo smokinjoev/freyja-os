@@ -23,12 +23,12 @@ AGENT_MODEL_IDS = {
     "agent-44": "agent/agent-47",
     "jenna": "agent/jennacide",
 }
-REQUIRED_AGENT_IDS = {"freyja", "cloyd", "smith", "benedict", "agent-44", "jenna"}
+REQUIRED_AGENT_IDS = {"freyja", "cloyd", "benedict", "agent-44", "jenna"}
 CHILD_AGENT_IDS = {"agent-44", "jenna"}
 OPENWEBUI_TOOL_IDS = {
     "freyja": ["opencode_runtime", "cloyd_smith_loop", "freyja_home_memory", "iris_apple", "home_assistant", "weather", "atlas_status", "vulcan_agent"],
     "cloyd": ["opencode_runtime", "cloyd_smith_loop", "freyja_home_memory", "atlas_internal_fetch", "weather", "iris_apple", "home_assistant"],
-    "smith": ["opencode_runtime", "cloyd_smith_loop"],
+    "smith": ["cloyd_smith_loop"],
 }
 
 
@@ -62,6 +62,8 @@ def build_export(manifest: dict[str, Any] | None = None) -> dict[str, Any]:
     for agent in agents:
         if not isinstance(agent, dict):
             continue
+        if agent.get("visible", True) is False:
+            continue
         agent_id = str(agent["id"])
         profile_id = str(agent["model_profile"])
         profile = model_profiles[profile_id]
@@ -78,12 +80,12 @@ def build_export(manifest: dict[str, Any] | None = None) -> dict[str, Any]:
                     "capabilities": _open_webui_capabilities(agent, profile_id),
                     "knowledge": None,
                     "suggestion_prompts": [],
-                    "tags": ["freyja", "home-agent", profile_id],
+                    "tags": ["Agents"],
                     **_open_webui_tool_metadata(agent_id),
                 },
                 "params": {
                     "system": str(agent["system_prompt"]).strip(),
-                    "temperature": 0.2 if profile_id in {"coding", "strong_reasoning"} else 0.4,
+                    "temperature": 0.2 if profile_id in {"coding", "strong_reasoning", "freyja_qwen4"} else 0.4,
                     "top_p": 0.9,
                 },
                 "access_control": {
@@ -123,19 +125,19 @@ def build_export(manifest: dict[str, Any] | None = None) -> dict[str, Any]:
             {
                 item
                 for agent in agents
-                if isinstance(agent, dict)
+                if isinstance(agent, dict) and agent.get("visible", True) is not False
                 for item in agent.get("permitted_knowledge", [])
             }
         ),
         "tool_assignments": {
             str(agent["id"]): agent.get("tools") or {}
             for agent in agents
-            if isinstance(agent, dict) and agent.get("id")
+            if isinstance(agent, dict) and agent.get("id") and agent.get("visible", True) is not False
         },
         "memory_assignments": {
             str(agent["id"]): agent.get("memory_policy") or {}
             for agent in agents
-            if isinstance(agent, dict) and agent.get("id")
+            if isinstance(agent, dict) and agent.get("id") and agent.get("visible", True) is not False
         },
     }
 
@@ -179,7 +181,7 @@ def validate_export(export: dict[str, Any]) -> list[str]:
     missing_agents = REQUIRED_AGENT_IDS - set(records)
     if missing_agents:
         errors.append(f"missing required agents: {sorted(missing_agents)}")
-    missing_model_ids = set(AGENT_MODEL_IDS.values()) - record_ids
+    missing_model_ids = {AGENT_MODEL_IDS[agent_id] for agent_id in REQUIRED_AGENT_IDS} - record_ids
     if missing_model_ids:
         errors.append(f"missing required Open WebUI model IDs: {sorted(missing_model_ids)}")
 
@@ -245,23 +247,8 @@ def validate_export(export: dict[str, Any]) -> list[str]:
     if (cloyd_meta.get("capabilities") or {}).get("builtin_tools") is not False:
         errors.append("Cloyd must disable crashing OpenWebUI builtin tools")
 
-    smith = records.get("smith") or {}
-    smith_meta = smith.get("meta") or {}
-    smith_freyja = smith.get("freyja") or {}
-    smith_tools = smith_freyja.get("tools") or {}
-    if smith.get("id") != "agent/freyja-coder":
-        errors.append("Agent Smith must export as agent/freyja-coder")
-    if smith_freyja.get("model_profile") != "coding":
-        errors.append("Agent Smith must use the coding model profile")
-    if set(smith_tools.get("coding") or []) != {"opencode.start", "opencode.send", "opencode.shell", "opencode.stop"}:
-        errors.append("Agent Smith must have the OpenCode coding runtime tools")
-    for prohibited in ("calendar.create", "reminders.create", "messaging.send", "home.device_action", "cloud_fallback"):
-        if prohibited not in set(smith_tools.get("deny") or []):
-            errors.append(f"Agent Smith must deny {prohibited}")
-    if set(smith_tools.get("confirm") or []):
-        errors.append("Agent Smith must not have household confirm tools")
-    if set(smith_meta.get("toolIds") or []) < set(OPENWEBUI_TOOL_IDS["smith"]):
-        errors.append("Agent Smith must retain OpenWebUI OpenCode and Cloyd-Smith tools")
+    if "smith" in records or "agent/freyja-coder" in record_ids:
+        errors.append("Agent Smith must remain hidden from the user-facing OpenWebUI roster")
 
     for agent_id in CHILD_AGENT_IDS:
         child = records.get(agent_id) or {}

@@ -15,6 +15,18 @@ DEFAULT_IMPORT = REPO_ROOT / "certification" / "reports" / "open-webui-home-agen
 DEFAULT_DB = Path("/app/backend/data/webui.db")
 MODEL_COLUMNS = {"id", "user_id", "base_model_id", "name", "params", "meta", "updated_at", "created_at", "is_active"}
 DEFAULT_OWNER_USER_ID = "d264d0df-d0b6-4f35-bd66-5d602e84aae4"
+LEGACY_VISIBLE_AGENT_IDS = {
+    "agent/audio-studio",
+    "agent/freyja-coder",
+    "agent/image-studio",
+    "agent47",
+    "benedict",
+    "cloyd",
+    "freyja",
+    "jenna",
+    "neo",
+    "smith",
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -24,6 +36,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--owner-user-id", default=DEFAULT_OWNER_USER_ID)
     parser.add_argument("--apply", action="store_true", help="Write changes. Default is dry-run.")
+    parser.add_argument(
+        "--consolidate-visible-roster",
+        action="store_true",
+        help="Remove known legacy/duplicate selectable agent rows, leaving the imported five-agent roster.",
+    )
     return parser
 
 
@@ -147,10 +164,24 @@ def main(argv: list[str] | None = None) -> int:
             "update_count": len([row for row in rows if row["id"] in existing]),
             "touched_tables": ["model"],
         }
+        legacy_rows = sorted(
+            row[0]
+            for row in conn.execute(
+                "select id from model where id in ({})".format(",".join("?" for _ in LEGACY_VISIBLE_AGENT_IDS)),
+                sorted(LEGACY_VISIBLE_AGENT_IDS),
+            ).fetchall()
+        )
+        report["legacy_visible_agent_ids"] = legacy_rows
+        report["legacy_delete_count"] = len(legacy_rows) if args.consolidate_visible_roster else 0
         if args.apply:
             backup = backup_database(args.db, args.backup_dir)
             report["backup"] = str(backup)
             upsert_rows(conn, rows)
+            if args.consolidate_visible_roster and legacy_rows:
+                conn.execute(
+                    "delete from model where id in ({})".format(",".join("?" for _ in legacy_rows)),
+                    legacy_rows,
+                )
             conn.commit()
         print(json.dumps(report, indent=2, sort_keys=True))
     finally:

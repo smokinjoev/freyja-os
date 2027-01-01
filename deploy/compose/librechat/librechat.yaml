@@ -1,6 +1,10 @@
 version: 1.3.17
 cache: true
 
+registration:
+  socialLogins:
+    - openid
+
 interface:
   customWelcome: "Freyja: Nexus for inference, Iris Freyja Core for tools."
   webSearch: false
@@ -13,6 +17,35 @@ interface:
     create: false
     share: false
     public: false
+
+speech:
+  speechTab:
+    conversationMode: true
+    speechToText:
+      engineSTT: external
+      languageSTT: en
+      autoTranscribeAudio: true
+      autoSendText: 3
+    textToSpeech:
+      engineTTS: external
+      voice: amy
+      automaticPlayback: true
+  tts:
+    openai:
+      url: http://host.docker.internal:8181/v1/audio/speech
+      apiKey: ${SPEECH_API_KEY}
+      model: wyoming-piper
+      voices: [amy]
+    allowedAddresses:
+      - host.docker.internal:8181
+  stt:
+    openai:
+      url: http://host.docker.internal:8181/v1/audio/transcriptions
+      apiKey: ${SPEECH_API_KEY}
+      model: wyoming-whisper
+      language: en
+    allowedAddresses:
+      - host.docker.internal:8181
 
 endpoints:
   allowedAddresses:

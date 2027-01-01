@@ -27,6 +27,7 @@ from connectors.signal.transport import (  # noqa: E402
 )
 from connectors.gmail.reminders import ReminderStore  # noqa: E402
 from connectors.signal.reminder_notifier import EmailReminderNotifier  # noqa: E402
+from connectors.signal.email_digest import SignalEmailDigestNotifier  # noqa: E402
 from connectors.signal.scheduled_reminders import ScheduledReminderNotifier, ScheduledReminderStore  # noqa: E402
 
 logger = logging.getLogger("signal_connector_runner")
@@ -63,6 +64,7 @@ async def main() -> int:
     transport = SignalRestTransport(gateway, connector_settings)
     notifier = None
     scheduled_notifier = None
+    email_digest_notifier = None
     if connector_settings.signal_reminder_notifications_enabled:
         notifier = EmailReminderNotifier(
             store=ReminderStore(connector_settings.gmail_reminder_store_path),
@@ -74,6 +76,14 @@ async def main() -> int:
             store=ScheduledReminderStore(connector_settings.gmail_reminder_store_path),
             transport=transport,
             recipient=connector_settings.signal_reminder_notification_recipient,
+        )
+    if connector_settings.signal_email_digest_enabled:
+        email_digest_notifier = SignalEmailDigestNotifier(
+            gateway=gateway,
+            transport=transport,
+            recipient=connector_settings.signal_reminder_notification_recipient,
+            store_path=connector_settings.gmail_reminder_store_path,
+            interval_seconds=connector_settings.signal_email_digest_interval_seconds,
         )
 
     try:
@@ -105,6 +115,7 @@ async def main() -> int:
         backoff_seconds = _INITIAL_BACKOFF_SECONDS
         next_notification_check = 0.0
         next_scheduled_check = 0.0
+        next_email_digest_check = 0.0
 
         while not shutdown_event.is_set():
             try:
@@ -121,6 +132,13 @@ async def main() -> int:
                     if sent:
                         logger.info("Scheduled Signal reminder sent", extra={"reminder_count": sent})
                     next_scheduled_check = now + 30
+                if email_digest_notifier is not None and now >= next_email_digest_check:
+                    result = await email_digest_notifier.dispatch_if_due()
+                    if result.get("sent"):
+                        logger.info("Important email update sent through Signal")
+                    elif result.get("reason") not in {"not_due", "no_important_email"}:
+                        logger.warning("Scheduled email review did not complete", extra={"reason": result.get("reason")})
+                    next_email_digest_check = now + 60
                 replies = await transport.poll_once()
                 if replies:
                     logger.info(

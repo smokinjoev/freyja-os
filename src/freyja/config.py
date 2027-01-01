@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     freyja_port: int = 8000
     freyja_connector_token: str = ""
     freyja3_canonical_enabled: bool = Field(default=False, alias="FREYJA3_CANONICAL_ENABLED")
+    freyja3_canonical_channels: str = Field(default="", alias="FREYJA3_CANONICAL_CHANNELS")
     freyja3_inference_enabled: bool = Field(default=False, alias="FREYJA3_INFERENCE_ENABLED")
     freyja5_openai_live_inference_enabled: bool = Field(default=False, alias="FREYJA5_OPENAI_LIVE_INFERENCE_ENABLED")
     freyja3_event_database_path: str = Field(default="data/freyja3_events.db", alias="FREYJA3_EVENT_DATABASE_PATH")
@@ -198,6 +199,57 @@ class Settings(BaseSettings):
     home_assistant_inventory_snapshot_path: str = str(_default_state_dir() / "home-assistant-inventory.json")
     home_assistant_inventory_poll_enabled: bool = True
     home_assistant_inventory_poll_interval_seconds: int = 600
+
+    ollama_keep_alive: str = "30m"
+    ollama_warmup_enabled: bool = False
+    ollama_warmup_models: str = Field(default="", alias="OLLAMA_WARMUP_MODELS")
+    ollama_warmup_interval_seconds: float = 1200.0
+    inference_gateway_enabled: bool = False
+    inference_gateway_monthly_hard_limit: float = 20.0
+    inference_gateway_per_request_limit: float = 1.0
+    inference_gateway_default_tier: str = "LOCAL"
+    inference_gateway_local_model: str = "qwen3:14b"
+    inference_gateway_free_model: str = ""
+    inference_gateway_fast_model: str = "qwen/qwen3.5-flash-02-23"
+    inference_gateway_reasoning_model: str = "moonshotai/kimi-k2.5"
+    inference_gateway_deep_model: str = "z-ai/glm-5"
+    inference_gateway_frontier_model: str = "openai/gpt-5.4"
+    inference_gateway_ollama_cloud_model: str = ""
+    inference_gateway_ollama_cloud_base_url: str = ""
+    inference_gateway_ollama_cloud_api_key: str = ""
+    inference_gateway_openrouter_allowlist: str = Field(default="", alias="INFERENCE_GATEWAY_OPENROUTER_ALLOWLIST")
+    inference_gateway_fast_input_per_m: float = 0.065
+    inference_gateway_fast_output_per_m: float = 0.26
+    inference_gateway_reasoning_input_per_m: float = 0.375
+    inference_gateway_reasoning_output_per_m: float = 2.025
+    inference_gateway_deep_input_per_m: float = 0.60
+    inference_gateway_deep_output_per_m: float = 1.92
+    inference_gateway_frontier_input_per_m: float = 2.50
+    inference_gateway_frontier_output_per_m: float = 15.0
+    apple_reminders_bridge_url: str = ""
+    apple_reminders_bridge_token: str = ""
+    apple_reminders_bridge_timeout_seconds: float = 15.0
+    vulcan_default_output_tokens: int = 512
+
+    @property
+    def approved_inference_gateway_models(self) -> list[str]:
+        if not self.inference_gateway_openrouter_allowlist:
+            return []
+        return [model.strip() for model in self.inference_gateway_openrouter_allowlist.split(",") if model.strip()]
+
+    @property
+    def ollama_warmup_model_names(self) -> list[str]:
+        configured = [model.strip() for model in self.ollama_warmup_models.split(",") if model.strip()]
+        candidates = configured or [
+            self.ollama_chat_model,
+            self.inference_gateway_local_model,
+        ]
+        models: list[str] = []
+        for model in candidates:
+            if model and model not in models:
+                models.append(model)
+        return models
+
 
     @property
     def approved_openrouter_models(self) -> list[str]:

@@ -33,7 +33,6 @@ def test_open_webui_home_agent_export_is_complete_and_secret_free() -> None:
     assert set(records) == {
         "agent/freyja",
         "agent/cloyd-gibbler",
-        "agent/freyja-coder",
         "agent/benedict",
         "agent/agent-47",
         "agent/jennacide",
@@ -66,28 +65,16 @@ def test_child_exports_deny_admin_messaging_and_device_actions() -> None:
         assert records[record_id]["freyja"]["tools"]["confirm"] == []
 
 
-def test_agent_smith_export_is_pure_coding_agent() -> None:
+def test_agent_smith_is_hidden_from_the_user_facing_export() -> None:
     records = {record["id"]: record for record in _module().build_export()["records"]}
-    smith = records["agent/freyja-coder"]
-
-    assert smith["name"] == "Agent Smith"
-    assert smith["freyja"]["agent_id"] == "smith"
-    assert smith["freyja"]["model_profile"] == "coding"
-    assert smith["freyja"]["tools"]["coding"] == [
-        "opencode.start",
-        "opencode.send",
-        "opencode.shell",
-        "opencode.stop",
-    ]
-    assert smith["freyja"]["tools"]["confirm"] == []
-    assert "home.device_action" in smith["freyja"]["tools"]["deny"]
+    assert "agent/freyja-coder" not in records
 
 
 def test_cloyd_export_delegates_coding() -> None:
     records = {record["id"]: record for record in _module().build_export()["records"]}
     cloyd = records["agent/cloyd-gibbler"]
 
-    assert cloyd["freyja"]["model_profile"] == "strong_reasoning"
+    assert cloyd["freyja"]["model_profile"] == "qwen4_agent"
     assert "planning brain" in cloyd["params"]["system"]
     assert "single active Iris OpenCode worker" in cloyd["params"]["system"]
     assert "durable Cloyd-Smith loop" in cloyd["params"]["system"]
@@ -179,25 +166,14 @@ def test_agent_export_validation_rejects_child_policy_drift() -> None:
     assert "agent-44 must not have confirmable tools" in errors
 
 
-def test_agent_export_validation_rejects_smith_policy_drift() -> None:
+def test_agent_export_validation_rejects_visible_smith() -> None:
     module = _module()
     export = module.build_export()
-    smith = next(record for record in export["records"] if record["freyja"]["agent_id"] == "smith")
-    smith["id"] = "agent/not-smith"
-    smith["freyja"]["model_profile"] = "strong_reasoning"
-    smith["freyja"]["tools"]["coding"] = ["opencode.start"]
-    smith["freyja"]["tools"]["confirm"] = ["calendar.create"]
-    smith["freyja"]["tools"]["deny"] = ["cloud_fallback"]
-    smith["meta"]["toolIds"] = []
+    export["records"].append({"id": "agent/freyja-coder", "freyja": {"agent_id": "smith"}})
 
     errors = module.validate_export(export)
 
-    assert "Agent Smith must export as agent/freyja-coder" in errors
-    assert "Agent Smith must use the coding model profile" in errors
-    assert "Agent Smith must have the OpenCode coding runtime tools" in errors
-    assert "Agent Smith must deny calendar.create" in errors
-    assert "Agent Smith must not have household confirm tools" in errors
-    assert "Agent Smith must retain OpenWebUI OpenCode and Cloyd-Smith tools" in errors
+    assert "Agent Smith must remain hidden from the user-facing OpenWebUI roster" in errors
 
 
 def test_agent_export_validation_rejects_cloyd_openwebui_tool_drift() -> None:
@@ -227,4 +203,4 @@ def test_open_webui_home_agent_export_cli_writes_json(tmp_path: Path, capsys) ->
     assert written["validation_errors"] == []
     assert isinstance(written["generated_at_unix"], int)
     assert written["git_head"]
-    assert written["records"][0]["base_model_id"] == "qwen3.8:27b"
+    assert written["records"][0]["base_model_id"] == "qwen4:35b-a3b-q4_K_M"

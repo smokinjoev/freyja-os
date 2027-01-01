@@ -7,6 +7,7 @@ from connectors.gmail.config import settings as gmail_settings
 from freyja.scheduled_reminders import ScheduledReminder, ScheduledReminderStore
 from freyja.tools.models import ToolDefinition, ToolExecutionRequest, ToolRiskLevel
 from freyja.tools.registry import ToolRegistry
+from freyja.tools.email_reminders import _is_inbox_owner
 
 
 def _store() -> ScheduledReminderStore:
@@ -14,11 +15,15 @@ def _store() -> ScheduledReminderStore:
 
 
 async def _list(request: ToolExecutionRequest) -> dict:
+    if not _is_inbox_owner(request):
+        return {"reminders": [], "count": 0, "error": "Reminder access is limited to the inbox owner."}
     reminders = _store().list_enabled()
     return {"reminders": reminders, "count": len(reminders)}
 
 
 async def _create(request: ToolExecutionRequest) -> dict:
+    if not _is_inbox_owner(request):
+        return {"created": False, "error": "Reminder access is limited to the inbox owner."}
     args = request.arguments
     text = " ".join(str(args["text"]).split()).strip()
     reminder_id = str(args.get("reminder_id") or "").strip()
@@ -37,6 +42,8 @@ async def _create(request: ToolExecutionRequest) -> dict:
 
 
 async def _update(request: ToolExecutionRequest) -> dict:
+    if not _is_inbox_owner(request):
+        return {"updated": False, "error": "Reminder access is limited to the inbox owner."}
     args = request.arguments
     reminder_id = str(args["reminder_id"])
     store = _store()
@@ -56,6 +63,8 @@ async def _update(request: ToolExecutionRequest) -> dict:
 
 
 async def _stop(request: ToolExecutionRequest) -> dict:
+    if not _is_inbox_owner(request):
+        return {"stopped": False, "error": "Reminder access is limited to the inbox owner."}
     reminder_id = str(request.arguments["reminder_id"])
     return {"stopped": _store().disable(reminder_id), "reminder_id": reminder_id}
 

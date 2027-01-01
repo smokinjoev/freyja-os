@@ -30,7 +30,7 @@ def test_model_proxy_catalog_report_tracks_agent_models() -> None:
     assert report["agent_models_missing"] == []
     assert report["agent_profiles_missing"] == []
     assert report["agent_profiles_non_local"] == []
-    assert report["agent_profile_map"]["agent/freyja"]["model_profile"] == "strong_reasoning"
+    assert report["agent_profile_map"]["agent/freyja"]["model_profile"] == "freyja_chat"
     assert report["agent_profile_map"]["agent/freyja"]["provider"] == "vulcan_ollama"
     assert report["agent_profile_map"]["agent/freyja"]["keep_local"] is True
     assert report["agent_profile_map"]["agent/benedict-paralegal"]["agent_id"] == "benedict-paralegal"
@@ -48,8 +48,8 @@ def test_model_proxy_catalog_report_fails_when_agent_missing() -> None:
 def test_model_proxy_catalog_report_fails_when_manifest_profile_is_not_local() -> None:
     module = _module()
     manifest = module.load_manifest()
-    manifest["model_profiles"]["strong_reasoning"] = {
-        **manifest["model_profiles"]["strong_reasoning"],
+    manifest["model_profiles"]["freyja_chat"] = {
+        **manifest["model_profiles"]["freyja_chat"],
         "provider": "cloud",
     }
 
@@ -57,7 +57,7 @@ def test_model_proxy_catalog_report_fails_when_manifest_profile_is_not_local() -
 
     assert report["ok"] is False
     assert "agent/freyja" in report["agent_profiles_non_local"]
-    assert "agent/benedict" in report["agent_profiles_non_local"]
+    assert "agent/benedict" not in report["agent_profiles_non_local"]
 
 
 def test_model_proxy_catalog_main_writes_report(tmp_path: Path, monkeypatch, capsys) -> None:

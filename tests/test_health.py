@@ -556,7 +556,7 @@ def test_agent_gateway_models_rejects_unknown_gateway(monkeypatch) -> None:
     [
         ("agent/freyja", "freyja", "joe", "household", ["agent:freyja", "family", "system"], "vulcan-nexus-strong"),
         ("agent/cloyd-gibbler", "cloyd-gibbler", "joe", "person.joe", ["person:joe", "family", "system"], "vulcan-nexus-coder"),
-        ("agent/benedict", "benedict", "beth", "person.beth", ["person:beth", "family", "system"], "vulcan-nexus-strong"),
+        ("agent/benedict", "benedict", "beth", "person.beth", ["person:beth", "system"], "vulcan-nexus-strong"),
         ("agent/benedict-paralegal", "benedict-paralegal", "paralegal", "paralegal", ["enclave:paralegal", "system"], "benedict-paralegal-nexus"),
         ("agent/agent-47", "agent-47", "liam", "person.liam", ["person:liam", "family", "system"], "vulcan-nexus-fast"),
         ("agent/jennacide", "jennacide", "jenna", "person.jenna", ["person:jenna", "family", "system"], "vulcan-nexus-fast"),

@@ -52,11 +52,17 @@ docker compose --env-file deploy/compose/open-webui/.env \
   -f deploy/compose/open-webui/compose.yaml up -d
 ```
 
+Atlas-local Ollama is connected directly from Open WebUI through `host.docker.internal:11434`, alongside the remote models served by the model proxy.
+
 Then open:
 
 ```text
 http://<atlas-tailscale-host>:3001
 ```
+
+For unified household sign-in through Authentik, follow
+[`../authentik/README.md`](../authentik/README.md). OAuth is disabled and the
+local login form remains enabled by default for a rollback-safe migration.
 
 ## Provider
 
@@ -106,6 +112,20 @@ OpenAI-compatible `reasoning` field while leaving assistant `content` empty.
 For non-streaming chat completions, the proxy promotes nonempty `reasoning` to
 visible `content` only when `content` is empty. Normal responses with existing
 assistant content are left unchanged.
+
+## Images and Songs
+
+Atlas Ollama models are available alongside the remote models. The `Qwen 3.8 Tools` model and a new `Atlas Local Hermes 3 + MusicGen` model expose the `generate_music` tool backed by the cached `facebook/musicgen-small` model. Generated 5–20 second WAVs are saved into the signed-in user's private Open WebUI files. MusicGen runs on Atlas CPU, so generation can take a few minutes.
+
+Open WebUI image generation uses ComfyUI running locally on the Mac mini with the SDXL Turbo checkpoint. The ComfyUI UI/backend binds only to Mac loopback at `127.0.0.1:8188`. Caddy exposes the needed API and WebSocket routes on the Mac Tailscale IP at `100.115.228.56:8189`, accepts only Atlas's Tailscale IP (`100.119.235.114`), and returns 403 to other source IPs. Both ComfyUI and Caddy are managed by per-user LaunchAgents on the Mac mini. Open WebUI is configured for `sd_xl_turbo_1.0_fp16.safetensors` at 512x512 and 4 steps. The model is covered by Stability AI's non-commercial research community license; check the [model card and license](https://huggingface.co/stabilityai/sdxl-turbo) before commercial use.
+
+A ChatGPT subscription cannot be used as an OpenAI API key for Open WebUI; ChatGPT and API billing are separate. OpenAI models and hosted image generation in Open WebUI require API access configured separately.
+
+## Web Search and Voice
+
+Web search is enabled and uses the configured Ollama Cloud search provider; a live search returned results. Speech-to-text uses local Whisper `base`, with its model cached in Open WebUI. Text-to-speech is configured for local Transformers/SpeechT5, and the chat permissions allow speech input, read-aloud, and voice calls. SpeechT5 weights may download the first time TTS is used.
+
+Home Assistant runs in the Atlas `homeassistant` container. Iris Core on the Mac mini is the Home Assistant policy layer. Open WebUI exposes only Iris read-only tools (`get_home_entity_state` and `list_home_entities`) to the Qwen Tools and Atlas Local Hermes models; the Core connection was restored to the canonical staging runtime after the old checkout path disappeared. A read from the Open WebUI container returned live Home Assistant entities. The tool has no device-control operation and does not store a Home Assistant token.
 
 ## Default Model Change Procedure
 
@@ -164,6 +184,15 @@ name is `open-terminal`.
 
 ## Update
 
+For a quick update of only Open WebUI, run on Atlas:
+
+```bash
+python3 /home/joe/freyja-os/ops/openwebui/update.py
+```
+
+This pulls the configured image channel, preserves the live environment and port, saves the old image with a rollback tag, backs up the stopped data volume under `~/.local/state/openwebui-backups/`, and waits for the replacement container to become healthy. The current channel is `main` (rolling). Backups include private application data and should remain private. For rollback after database migrations, restore both the saved image and matching data backup.
+
+
 ```bash
 docker compose --env-file deploy/compose/open-webui/.env \
   -f deploy/compose/open-webui/compose.yaml pull
@@ -173,3 +202,19 @@ docker compose --env-file deploy/compose/open-webui/.env \
 
 The `open-webui` Docker volume preserves `/app/backend/data` across container
 recreates.
+
+
+### Search context and retries (2026-11-22)
+
+The startup patch limits native `search_web` snippets to 3,000 characters per
+result, preserving titles and links. The model proxy applies the same bound to
+saved `search_web` tool results when conversation history is resent. It leaves
+stored chats, other tool results, and all tool definitions unchanged. Full-page
+reads remain available through `fetch_url`.
+
+The proxy waits up to 300 seconds for inference (`UPSTREAM_TIMEOUT_SECONDS` in
+its process environment), while model-list checks retain their short timeout.
+Backend errors are preserved instead of being replaced by an unavailable-model
+message. Vulcan's `qwen3.8:27b` model has `num_ctx=65536`; its original model tag
+is saved as `qwen3.8:27b-before-context-fix-20261122`. Replacing that model from a
+registry may reset this model-level context setting.

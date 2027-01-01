@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as _datetime
+import hashlib
 import json
 import logging
 import os
@@ -143,6 +144,7 @@ class AgentRuntimeV3:
         use_memory: bool | None = None,
         run_inference: bool | None = None,
         max_tool_iterations: int = 3,
+        progress_callback: Any | None = None,
         unhealthy_endpoint_ids: Iterable[str] = (),
         allow_cloud_fallback: bool = True,
     ) -> None:
@@ -156,6 +158,7 @@ class AgentRuntimeV3:
         self._use_memory = memory_store is not None if use_memory is None else use_memory
         self._run_inference = run_inference if run_inference is not None else False
         self._max_tool_iterations = max(1, max_tool_iterations)
+        self._progress_callback = progress_callback
         self._unhealthy_endpoint_ids = set(unhealthy_endpoint_ids)
         self._allow_cloud_fallback = allow_cloud_fallback
 
@@ -164,6 +167,7 @@ class AgentRuntimeV3:
 
     async def arun(self, handoff: GatewayHandoff) -> AgentExecutionResult:
         started = time.monotonic()
+        self._report_progress("Request accepted; selecting an agent plan")
         agent = self._agent(handoff.target_agent_id)
         requested_route = self.choose_semantic_route(agent, handoff.prompt, bool(handoff.attachments))
         capability = capability_for_route(requested_route)
@@ -188,7 +192,15 @@ class AgentRuntimeV3:
         for tool_id in selected_tools:
             self._record_tool_selection(agent, tool_id, steps, audit_events, reason="agent selected permitted tool")
 
+        if selected_tools:
+            self._report_progress(f"Plan selected; {len(selected_tools)} tool step(s) queued")
+
         executable_tools = [tool_id for tool_id in selected_tools if tool_id not in _MUTATION_CAPABILITIES or not follow_up_questions]
+        if handoff.channel.strip().lower() == "signal":
+            # Let the owner-facing model choose whether to search/read Gmail.
+            # The capability grant gates access; the model selects the concrete
+            # Gmail action from the tool schemas below.
+            executable_tools = [tool_id for tool_id in executable_tools if tool_id != "email.read"]
         tool_results = await self._run_tool_loop(agent, handoff, selected_tools, executable_tools, steps, audit_events)
         if handoff.channel == "discord" and ("opencode.status" in selected_tools or "coding.execute" in selected_tools):
             logger.info(
@@ -273,6 +285,7 @@ class AgentRuntimeV3:
                     inference_endpoint_id=endpoint.endpoint_id,
                 )
             )
+            self._report_progress(f"Waiting for {endpoint.display_name} to produce the response")
             audit_events.append(
                 AuditEvent(
                     event_type=AuditEventType.AGENT_INFERENCE_SELECTED,
@@ -297,6 +310,7 @@ class AgentRuntimeV3:
                 steps=steps,
                 audit_events=audit_events,
             )
+            self._report_progress("Model response received; preparing the final answer")
             steps.append(
                 AgentStep(
                     kind="inference_completed",
@@ -599,7 +613,7 @@ class AgentRuntimeV3:
             ("filesystem.write", ("edit", "write", "patch", "create file")),
             ("git.inspect", ("git", "diff", "status", "commit")),
             ("opencode.status", ("opencode status", "opencode session status", "coding session status", "session state")),
-            ("coding.execute", ("code", "test", "build", "bug")),
+            ("coding.execute", ("code", "test", "tests", "build", "rebuild", "bug")),
             ("documents.process", ("pdf", "document", "docx")),
             ("vision.inspect", ("photo", "image", "picture", "see this")),
             ("music.control", ("music", "song", "playlist")),
@@ -609,7 +623,10 @@ class AgentRuntimeV3:
             ("system.health", ("system health", "diagnose", "diagnostic")),
         )
         for tool_id, terms in rules:
-            if tool_id in allowed and any(term in lowered for term in terms):
+            if tool_id in allowed and any(
+                re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", lowered)
+                for term in terms
+            ):
                 candidates.append(tool_id)
         if (
             "calendar.write" in allowed
@@ -779,6 +796,7 @@ class AgentRuntimeV3:
         while next_tools and iteration < self._max_tool_iterations:
             iteration += 1
             steps.append(AgentStep(kind="tool_iteration", detail=f"agent tool loop iteration {iteration}", success=True))
+            self._report_progress(f"Tool round {iteration}/{self._max_tool_iterations}: running {len(next_tools)} step(s)")
             iteration_results = await self._execute_selected_tools(agent, handoff, next_tools, steps, audit_events)
             tool_results.extend(iteration_results)
             if iteration >= self._max_tool_iterations:
@@ -792,10 +810,20 @@ class AgentRuntimeV3:
                 steps,
                 audit_events,
             )
+            if next_tools:
+                self._report_progress(f"Tool results reviewed; continuing with {len(next_tools)} follow-up step(s)")
             for tool_id in next_tools:
                 if tool_id not in selected_tools:
                     selected_tools.append(tool_id)
         return tool_results
+
+    def _report_progress(self, description: str) -> None:
+        if self._progress_callback is None:
+            return
+        try:
+            self._progress_callback(description)
+        except Exception:
+            logger.debug("Agent progress callback failed", exc_info=True)
 
     def _record_plan(
         self,
@@ -868,6 +896,11 @@ class AgentRuntimeV3:
             return []
         results: list[dict[str, Any]] = []
         for capability_id in selected_tools:
+            if handoff.channel.strip().lower() == "signal" and capability_id in {"email.read", "email.write"}:
+                # Signal email actions are selected by the owner-facing model
+                # from concrete Gmail tool schemas. Do not execute a legacy
+                # capability mapping before that decision.
+                continue
             tool_name = _CONCRETE_TOOL_BY_CAPABILITY.get(capability_id)
             if tool_name is None:
                 continue
@@ -1075,6 +1108,8 @@ class AgentRuntimeV3:
     ) -> tuple[str, str | None]:
         client = OllamaClient(base_url=base_url, model=model)
         tools = self._tool_definitions_for_agent(agent, handoff.available_tools)
+        if handoff.channel.strip().lower() == "signal":
+            tools = [tool for tool in tools if tool.name in {"gmail_inbox_search", "gmail_block_sender_domain"}]
         available_tool_names = [tool.name for tool in tools]
         images = _images_from_handoff(handoff) if _endpoint_supports_images(endpoint_id, model) else []
         if images:
@@ -1150,7 +1185,9 @@ class AgentRuntimeV3:
         steps: list[AgentStep],
         audit_events: list[AuditEvent],
     ) -> tuple[str, str | None]:
+        seen_calls: dict[str, int] = {}
         for iteration in range(self._max_tool_iterations):
+            self._report_progress(f"Waiting for model decision · round {iteration + 1}/{self._max_tool_iterations}")
             prompt = self._agent_tool_prompt(
                 agent,
                 handoff,
@@ -1172,10 +1209,29 @@ class AgentRuntimeV3:
                 return "error", None
             calls = _ollama_tool_calls(response)
             if not calls:
-                return "ok", str(response.get("message", {}).get("content") or "").strip() or None
+                # Some local models emit the advertised call protocol as text
+                # instead of returning Ollama's structured tool_calls field.
+                # Parse only the explicit envelope and feed it through the
+                # same registry validation and authorization path.
+                calls = _text_tool_calls(response)
+            if not calls:
+                content = str(response.get("message", {}).get("content") or "").strip()
+                if content and not tool_results:
+                    return "ok", content
+                if content and tool_results and not _contains_tool_call_marker(content):
+                    return "ok", content
+                if tool_results:
+                    break
+                return "ok", content or None
 
             steps.append(AgentStep(kind="tool_iteration", detail=f"Vulcan tool-call loop iteration {iteration + 1}", success=True))
             for call in calls:
+                fingerprint = _model_tool_call_fingerprint(call)
+                seen_calls[fingerprint] = seen_calls.get(fingerprint, 0) + 1
+                if seen_calls[fingerprint] >= 3:
+                    self._report_progress("Stopped after the same tool request repeated three times; preparing a report")
+                    return "ok", _repeated_tool_call_response(tool_results)
+                self._report_progress(f"Running requested tool in round {iteration + 1}: {str(call.get('tool_name') or 'tool')[:80]}")
                 result = await self._execute_model_tool_call(
                     agent=agent,
                     handoff=handoff,
@@ -1185,6 +1241,10 @@ class AgentRuntimeV3:
                     audit_events=audit_events,
                 )
                 tool_results.append(result)
+            if iteration + 1 < self._max_tool_iterations:
+                self._report_progress("Tool result returned; checking the next model decision")
+            else:
+                self._report_progress(f"Model tool-call limit reached ({self._max_tool_iterations} rounds); preparing a report")
 
         final_prompt = self._agent_tool_prompt(
             agent,
@@ -1227,13 +1287,19 @@ class AgentRuntimeV3:
             if capability_id in allowed_capabilities
         }
         if "email.read" in allowed_capabilities:
-            allowed_tool_names.add("apple_mail_read_message")
+            allowed_tool_names.update({"gmail_inbox_search", "apple_mail_search", "apple_mail_read_message"})
+        if "email.write" in allowed_capabilities:
+            allowed_tool_names.add("gmail_block_sender_domain")
         if {"web.search", "weather.current"}.issubset(allowed_capabilities):
             allowed_tool_names.add("event_weather")
         return [
             definition
             for definition in self._tool_registry.list_tools()
-            if definition.name in allowed_tool_names and definition.risk_level.value == "read_only"
+            if definition.name in allowed_tool_names
+            and (
+                definition.risk_level.value == "read_only"
+                or (definition.name == "gmail_block_sender_domain" and "email.write" in allowed_capabilities)
+            )
         ]
 
     async def _execute_model_tool_call(
@@ -1247,6 +1313,11 @@ class AgentRuntimeV3:
         audit_events: list[AuditEvent],
     ) -> dict[str, Any]:
         tool_name = str(call.get("tool_name") or "")
+        # Ollama may echo a conventional tool_ prefix absent from the schema.
+        if tool_name.startswith("tool_") and self._tool_registry is not None and self._tool_registry.get_tool(tool_name) is None:
+            candidate = tool_name[5:]
+            if self._tool_registry.get_tool(candidate) is not None:
+                tool_name = candidate
         capability_id = _CAPABILITY_BY_CONCRETE_TOOL.get(tool_name, tool_name)
         if capability_id not in selected_tools:
             selected_tools.append(capability_id)
@@ -1451,8 +1522,19 @@ class AgentRuntimeV3:
                 "\n\nTool observations:\n"
                 f"{json.dumps(_public_tool_results(tool_results), default=str)}\n\n"
                 f"Still-available local tools: {tool_list}.\n"
-                "Answer directly from these observations. Do not claim unavailable live data is available. "
+                "Answer completed parts directly from these observations. If any explicit subrequest remains "
+                "unmet and a matching local tool is listed, call it before your final answer; do not replace an "
+                "available action with manual instructions. Do not claim unavailable live data is available. "
                 "Do not claim you called or observed a tool unless it appears in Tool observations."
+            )
+        gmail_guidance = ""
+        if handoff.channel.strip().lower() == "signal" and "email.write" in agent.tool_grants:
+            gmail_guidance = (
+                "\n\nGmail action guidance: Use gmail_inbox_search to answer email questions. "
+                "When the inbox owner explicitly asks to block, junk, or stop a sender domain, call "
+                "gmail_block_sender_domain and wait for its result before answering. For a request that "
+                "asks both about email and to block a domain, complete both tool actions. The block moves "
+                "matching mail to Spam and persists for later inbox scans; do not give Gmail UI instructions instead."
             )
         coding_lane = ""
         if "coding.execute" in agent.tool_grants and _is_coding_objective(handoff.prompt):
@@ -1482,6 +1564,7 @@ class AgentRuntimeV3:
             f"{_conversation_context_from_handoff(handoff)}"
             f"User objective:\n{handoff.prompt}"
             f"{memory_block}"
+            f"{gmail_guidance}"
             f"{coding_lane}"
             f"{observation}"
         )
@@ -1501,6 +1584,7 @@ _CONCRETE_TOOL_BY_CAPABILITY = {
     "calendar.read": "calendar_today_schedule",
     "calendar.write": "calendar_create_event",
     "email.read": "apple_mail_search",
+    "email.write": "gmail_block_sender_domain",
     "macagent.apple": "macagent_health",
     "home-assistant.read": "home_assistant_list_states",
     "home-assistant.control": "home_assistant_control_state",
@@ -1516,6 +1600,7 @@ _CONCRETE_TOOL_BY_CAPABILITY = {
 _CAPABILITY_BY_CONCRETE_TOOL = {tool_name: capability_id for capability_id, tool_name in _CONCRETE_TOOL_BY_CAPABILITY.items()}
 _CAPABILITY_BY_CONCRETE_TOOL["event_weather"] = "weather.current"
 _CAPABILITY_BY_CONCRETE_TOOL["apple_mail_read_message"] = "email.read"
+_CAPABILITY_BY_CONCRETE_TOOL["gmail_inbox_search"] = "email.read"
 
 _MUTATION_CAPABILITIES = {"messaging.send", "scheduling.create", "home-assistant.control", "calendar.write", "coding.execute"}
 
@@ -2349,6 +2434,54 @@ def _ollama_tool_calls(response: dict[str, Any]) -> list[dict[str, Any]]:
         if isinstance(name, str):
             parsed.append({"tool_name": name, "arguments": arguments if isinstance(arguments, dict) else {}})
     return parsed
+
+
+def _model_tool_call_fingerprint(call: dict[str, Any]) -> str:
+    canonical = json.dumps(
+        {"tool_name": call.get("tool_name"), "arguments": call.get("arguments") or {}},
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _repeated_tool_call_response(tool_results: list[dict[str, Any]]) -> str:
+    attempted = ", ".join(dict.fromkeys(str(result.get("tool_name") or "tool") for result in tool_results))
+    return (
+        "I stopped this run because the model requested the same tool action repeatedly. "
+        f"Completed tool results are available for: {attempted or 'none'}. Please narrow the request or try again."
+    )
+
+
+_TEXT_TOOL_CALL_RE = re.compile(r"<freyja_tool_call>\s*(.*?)\s*</freyja_tool_call>", re.DOTALL)
+
+
+def _text_tool_calls(response: dict[str, Any]) -> list[dict[str, Any]]:
+    """Read explicit text-form tool envelopes emitted by local models."""
+    message = response.get("message") if isinstance(response.get("message"), dict) else {}
+    content = message.get("content") if isinstance(message, dict) else ""
+    if not isinstance(content, str):
+        return []
+    calls: list[dict[str, Any]] = []
+    for match in _TEXT_TOOL_CALL_RE.finditer(content):
+        try:
+            payload = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(payload, dict):
+            continue
+        name = payload.get("tool_name") or payload.get("name")
+        arguments = payload.get("arguments")
+        if isinstance(name, str) and isinstance(arguments, dict):
+            if name.startswith("tool_"):
+                name = name[5:]
+            calls.append({"tool_name": name, "arguments": arguments})
+    return calls
+
+
+def _contains_tool_call_marker(content: str) -> bool:
+    return bool(_TEXT_TOOL_CALL_RE.search(content))
 
 
 def _public_tool_results(tool_results: list[dict[str, Any]]) -> list[dict[str, Any]]:

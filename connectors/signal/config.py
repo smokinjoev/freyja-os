@@ -25,7 +25,9 @@ class SignalSettings(BaseSettings):
     signal_reconnect_max_seconds: float = 60.0
     signal_reminder_notifications_enabled: bool = False
     signal_reminder_notification_recipient: str = ""
-    signal_reminder_notification_interval_seconds: int = 900
+    signal_reminder_notification_interval_seconds: int = 10800
+    signal_email_digest_enabled: bool = False
+    signal_email_digest_interval_seconds: int = 10800
     gmail_reminder_store_path: str = "data/gmail-reminders.sqlite3"
 
     @property

@@ -1,0 +1,12 @@
+[Unit]
+Description=Private AnythingLLM Hermes family gateway
+After=network-online.target hermes-family.service
+
+[Service]
+ExecStart=/usr/bin/python3 /home/joe/hermes-family/anythingllm-gateway/gateway.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

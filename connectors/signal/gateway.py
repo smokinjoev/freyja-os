@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import hashlib
+import re
 from collections import deque
 from dataclasses import dataclass
 
@@ -9,6 +10,9 @@ import httpx
 
 from connectors.signal.config import settings
 from connectors.signal.models import InboundMessage, OutboundResponse
+from connectors.signal.reminder_feedback import ReminderFeedbackProcessor
+from connectors.gmail.reminders import ReminderStore
+from connectors.gmail.config import settings as gmail_settings
 from connectors.messaging import (
     AuthorizedSender,
     NormalizedAttachment,
@@ -30,6 +34,23 @@ logger = logging.getLogger(__name__)
 
 _MAX_RECENT_IDS = 1000
 _SAFE_ERROR_TEXT = "Freyja could not process your message. Please try again later."
+
+_REMINDER_FEEDBACK_RE = re.compile(
+    r"\b(?:done|handled|finished|completed|paid|picked up|taken care of|took care of|"
+    r"don['’]?t need|do not need|stop remind|no more remind|never.*remind|dismiss)\b",
+    re.IGNORECASE,
+)
+_CALENDAR_RE = re.compile(
+    r"\b(?:calendar|schedule|appointment|event|add .*?(?:today|tomorrow|monday|tuesday|"
+    r"wednesday|thursday|friday|saturday|sunday))\b",
+    re.IGNORECASE,
+)
+_SCHEDULED_REMINDER_RE = re.compile(
+    r"\b(?:remind me|recurring reminder|scheduled reminder|list .*reminders?|"
+    r"what reminders|stop .*reminder|cancel .*reminder|change .*reminder|move .*reminder)\b",
+    re.IGNORECASE,
+)
+_JUNK_EMAIL_RE = re.compile(r"\b(?:junk|spam|mark .*?(?:junk|spam)|move .*?(?:junk|spam))\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -117,6 +138,21 @@ class SignalGateway:
             return self._reject(message, RejectionReason.DUPLICATE_MESSAGE)
 
         self._recent_message_ids.append(message.message_id)
+
+        scheduled_reminder_command = bool(_SCHEDULED_REMINDER_RE.search(message.text))
+        person_id = identity.person.person_id if identity.person else identity.member_id
+        is_inbox_owner = bool(person_id and person_id.casefold() == gmail_settings.gmail_inbox_owner.strip().casefold())
+        if is_inbox_owner and _REMINDER_FEEDBACK_RE.search(message.text) and not scheduled_reminder_command:
+            feedback = ReminderFeedbackProcessor(
+                ReminderStore(settings.gmail_reminder_store_path)
+            ).apply(message.text)
+            if feedback.handled:
+                return OutboundResponse(
+                    recipient=message.sender,
+                    text=feedback.response_text(),
+                    reply_to_message_id=message.message_id,
+                    success=True,
+                )
 
         return await self._forward(message, identity)
 
@@ -284,6 +320,42 @@ class SignalGateway:
 
     def _route_mode(self, message: InboundMessage, agent_context: HouseholdAgent) -> _DirectorRouteMode:
         prompt = self._message_text(message)
+        scheduled_reminder_request = bool(_SCHEDULED_REMINDER_RE.search(message.text))
+        reminder_feedback = bool(_REMINDER_FEEDBACK_RE.search(message.text)) and not scheduled_reminder_request
+        junk_email_request = bool(_JUNK_EMAIL_RE.search(message.text))
+        calendar_request = bool(_CALENDAR_RE.search(message.text))
+        if scheduled_reminder_request:
+            prompt = (
+                "SCHEDULED REMINDER MODE: Interpret the owner's request naturally and use the "
+                "scheduled_reminder tools. Current local date and time are available in runtime "
+                "context. Every other day means interval_days=2. List first before changing or "
+                "stopping. Never claim a change unless its tool result confirms success.\n\n" + prompt
+            )
+        if calendar_request:
+            prompt = (
+                "CALENDAR ACTION MODE: Use the calendar tools for every calendar read or write. "
+                "The shared Family calendar is the default. For a date without a time, create an "
+                "all-day event from local midnight through the next local midnight. Never say an "
+                "event was added, changed, or removed unless the corresponding tool returned "
+                "success. If a required date is ambiguous, ask one concise question.\n\n" + prompt
+            )
+        if reminder_feedback:
+            prompt = (
+                "REMINDER FEEDBACK MODE: The owner may be completing, dismissing, or permanently "
+                "suppressing email reminders. Use email_reminder_candidates to identify exact "
+                "matches, then call email_reminder_apply_feedback. Persist every unambiguous item "
+                "before confirming it. If a match is ambiguous, ask one concise question.\n\n"
+                + prompt
+            )
+        if junk_email_request:
+            prompt = (
+                "EMAIL JUNK MODE: The inbox owner is explicitly asking to mark an email reminder's "
+                "source message as junk/spam. Use email_reminder_candidates to identify the exact pending "
+                "candidate from the owner's description, then call email_reminder_mark_junk. If more than "
+                "one candidate fits or no candidate fits, ask one concise question; never guess, delete mail, "
+                "or create a broad filtering rule. Confirm success only from the tool result.\n\n"
+                + prompt
+            )
         if agent_context.agent_id == "cloyd-gibbler" and is_coding_request(message.text):
             return _DirectorRouteMode(
                 prompt=(
@@ -296,7 +368,10 @@ class SignalGateway:
                 task_type="coding",
                 tools_required=True,
             )
-        return _DirectorRouteMode(prompt=prompt)
+        return _DirectorRouteMode(
+            prompt=prompt,
+            tools_required=scheduled_reminder_request or reminder_feedback or junk_email_request or calendar_request,
+        )
 
     @staticmethod
     def _images_for_message(message: InboundMessage):

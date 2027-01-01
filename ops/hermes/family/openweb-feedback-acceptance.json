@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-30",
+  "scope": "Existing OpenWebUI connections to Hermes; no model or approval-policy changes",
+  "incident": {
+    "cause": "Closing the OpenWebUI viewer detached from durable Hermes work; unanswered running and queued requests remained alive. Native progress events were not rendered.",
+    "orphaned_cloyd_requests_cancelled": 5,
+    "stalled_smith_status_requests_cancelled": 2,
+    "chat_history_preserved": true,
+    "ollama_num_parallel": 1,
+    "direct_inference_test": {"answer": "OK", "seconds": 0.77}
+  },
+  "verification": {
+    "native_environment_tests_passed": 3,
+    "real_joe_account_chat_id": "REDACTED_PRIVATE_CONVERSATION_ID",
+    "persisted_progress": ["Starting request", "Waiting for the model · 11s elapsed"],
+    "ordinary_openweb_stop_endpoint_succeeded": true,
+    "remaining_openweb_probe_tasks": 0,
+    "matching_hermes_admission_status": "terminal",
+    "matching_hermes_admission_outcome": "interrupted",
+    "normal_stream_answer": "READY",
+    "normal_stream_done_marker": true,
+    "normal_stream_final_status": "Finished",
+    "normal_stream_seconds": 16.1,
+    "user_confirmed_feedback_visible_and_improved": true,
+    "persistent_compose_configuration_validated": true
+  },
+  "backups": {
+    "pre_patch_sources_and_override": "/home/joe/hermes-family/backups/openweb-feedback-20261130T161718Z",
+    "current_frontends": "/home/joe/hermes-family/backups/frontends-20261130T162038154656Z",
+    "openweb_integrity": "ok",
+    "mongo_restore_dry_run_exit": 0
+  },
+  "limits": [
+    "The local model still shares one inference slot; long contexts and tools can take time.",
+    "Approval waits are displayed but never automatically approved.",
+    "The compatibility hooks should be reviewed when upgrading OpenWebUI."
+  ]
+}
