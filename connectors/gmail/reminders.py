@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from connectors.gmail.actions import GmailInboxActions
 from connectors.gmail.models import GmailMessage
 from connectors.gmail.sanitizer import sanitize_gmail_body
 
@@ -123,57 +124,6 @@ class ImapGmailInbox:
                     messages.append(_parse_email(raw, fallback_id=uid.decode("ascii", errors="ignore")))
             return messages
         finally:
-            try:
-                client.logout()
-            except (imaplib.IMAP4.error, OSError):
-                pass
-
-
-class GmailInboxActions:
-    """Perform the one narrowly-scoped mailbox action used by email review.
-
-    Gmail's IMAP extension lets us label an exact message as Spam without
-    deleting it.  Searching by RFC Message-ID first avoids acting on a vague
-    subject or an entire conversation.
-    """
-
-    def __init__(self, *, host: str, port: int, username: str, password: str) -> None:
-        self.host = host
-        self.port = port
-        self.username = username
-        self.password = password
-
-    def move_to_spam(self, message_id: str) -> tuple[bool, str]:
-        if not self.username or not self.password:
-            return False, "Gmail IMAP credentials are not configured."
-        normalized_id = message_id.strip().strip("<>")
-        if not normalized_id:
-            return False, "The reminder does not contain a usable Gmail message ID."
-        client = imaplib.IMAP4_SSL(self.host, self.port)
-        try:
-            client.login(self.username, self.password)
-            status, _ = client.select("INBOX", readonly=False)
-            if status != "OK":
-                return False, "Could not open the Gmail inbox."
-            status, data = client.uid("search", None, "HEADER", "Message-ID", f"<{normalized_id}>")
-            if status != "OK":
-                return False, "Could not look up the Gmail message."
-            matches = data[0].split() if data and data[0] else []
-            if len(matches) != 1:
-                return False, "I could not uniquely identify that Gmail message."
-            # Gmail labels the message Spam and removes it from Inbox.  This is
-            # reversible in Gmail and intentionally does not delete the message.
-            status, _ = client.uid("store", matches[0], "+X-GM-LABELS", r"(\Spam)")
-            if status != "OK":
-                return False, "Gmail did not accept the Spam move."
-            return True, ""
-        except (imaplib.IMAP4.error, OSError) as exc:
-            return False, f"Gmail IMAP action failed: {type(exc).__name__}."
-        finally:
-            try:
-                client.close()
-            except (imaplib.IMAP4.error, OSError):
-                pass
             try:
                 client.logout()
             except (imaplib.IMAP4.error, OSError):

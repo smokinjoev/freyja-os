@@ -199,6 +199,7 @@ def register_email_reminder_tools(registry: ToolRegistry) -> None:
             ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "required": ["candidate_id"],
                 "properties": {"candidate_id": {"type": "string"}},
             },
