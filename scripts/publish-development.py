@@ -39,8 +39,8 @@ def main() -> None:
     if git('status', '--porcelain'):
         raise SystemExit('Commit or preserve local changes before publishing; checkout is dirty.')
     branch = git('branch', '--show-current')
-    if branch != 'main' and not branch.startswith('codex/'):
-        raise SystemExit('The relay publishes main and codex/* development branches only.')
+    if branch != 'main':
+        raise SystemExit('The relay publishes main only.')
     git('check-ref-format', 'refs/heads/' + branch)
     revision = git('rev-parse', 'HEAD')
     subprocess.run(
