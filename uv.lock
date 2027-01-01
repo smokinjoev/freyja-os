@@ -595,7 +595,7 @@ wheels = [
 
 [[package]]
 name = "freyja-os"
-version = "0.1.0"
+version = "6.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
