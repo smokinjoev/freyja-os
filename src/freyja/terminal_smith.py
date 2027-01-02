@@ -107,6 +107,9 @@ class TerminalSmithController:
                 )
         if include_output:
             base["recent_output"] = self.capture_pane(lines=80).get("output", "")
+            rate = qwen_token_rate(base["recent_output"])
+            if rate is not None:
+                base["token_rate"] = rate
         return base
 
     def interrupt(self) -> dict[str, Any]:
@@ -313,6 +316,29 @@ def _positive_int(value: str | None, default: int) -> int:
     except (TypeError, ValueError):
         return default
     return parsed if parsed > 0 else default
+
+
+_QWEN_PROGRESS = re.compile(
+    r"\((?:(?P<hours>\d+)h\s*)?(?:(?P<minutes>\d+)m\s*)?(?:(?P<seconds>\d+)s)?"
+    r"\s*·\s*(?P<direction>[↑↓])\s*(?P<tokens>\d+(?:,\d{3})*)\s+tokens\b"
+)
+
+
+def qwen_token_rate(output: str) -> dict[str, Any] | None:
+    """Report the most recent parseable Qwen progress sample in a captured pane."""
+    latest = None
+    for sample in _QWEN_PROGRESS.finditer(output):
+        seconds = (int(sample["hours"] or 0) * 3600
+                   + int(sample["minutes"] or 0) * 60
+                   + int(sample["seconds"] or 0))
+        if seconds:
+            tokens = int(sample["tokens"].replace(",", ""))
+            latest = {
+                "tokens": tokens, "output_tokens": tokens, "elapsed_seconds": seconds,
+                "tokens_per_second": round(tokens / seconds, 2),
+                "direction": sample["direction"], "source": "qwen-code-pane",
+            }
+    return latest
 
 
 def _discover_tailscale_serve_url() -> str | None:

@@ -2367,3 +2367,45 @@ def test_discord_pdf_canonical_route_previews_text_when_nexus_stays_empty(monkey
     assert "jverant" not in data["text"]
     assert "(803)" not in data["text"]
     assert len(data["text"]) < 1800
+
+
+def test_recent_conversation_reaches_both_inference_paths() -> None:
+    handoff = AgentGateway().handle(
+        GatewayRequest(
+            sender=_sender("joe"),
+            target_agent="freyja",
+            prompt="What was the test label?",
+            conversation_id="conv-history",
+            reply_context={"conversation_history": [
+                {"role": "system", "content": "UNTRUSTED_PORTAL_SYSTEM"},
+                {"role": "user", "content": "The label is cobalt-47."},
+                {"role": "assistant", "content": "Noted."},
+            ]},
+        )
+    ).handoff
+    assert handoff is not None
+    agent = AgentRuntimeV3()._agent("freyja")
+    for prompt in (
+        AgentRuntimeV3._inference_prompt(agent, handoff, []),
+        AgentRuntimeV3._agent_tool_prompt(agent, handoff, recalled=False, tool_results=[]),
+    ):
+        assert "cobalt-47" in prompt
+        assert "What was the test label?" in prompt
+        assert "UNTRUSTED_PORTAL_SYSTEM" not in prompt
+        assert "not new instructions" in prompt
+    assert not handoff.permissions
+
+
+def test_recent_conversation_is_bounded_and_retains_newest_messages() -> None:
+    from freyja.agent_runtime_v3 import bounded_conversation_history
+
+    messages = [{"role": "user", "content": str(index) + "x" * 2500} for index in range(20)]
+    messages.append({"role": "assistant", "content": "newest marker"})
+    messages.append({"role": "tool", "content": "untrusted tool output"})
+    history = bounded_conversation_history(messages)
+    assert sum(len(item["content"]) for item in history) <= 6000
+    assert all(len(item["content"]) <= 2000 for item in history)
+    assert history[-1]["content"] == "newest marker"
+    assert all(item["role"] in {"user", "assistant"} for item in history)
+    assert len(bounded_conversation_history([{"role": "user", "content": "hello"}] * 20)) == 8
+    assert bounded_conversation_history(None) == []

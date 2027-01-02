@@ -235,3 +235,60 @@ def test_agent_runs_worker_output_api_summarizes_opencode_session(monkeypatch) -
     assert any("I changed the game restart behavior" in line for line in body["lines"])
     assert any("tool bash: completed" in line for line in body["lines"])
     assert any("games/agent-smith-loop-acceptance/index.html" in line for line in body["lines"])
+
+
+def test_qwen_token_rate_parses_live_progress_line() -> None:
+    rate = terminal_smith.qwen_token_rate("Just a moment... (1m 20s · ↓ 240 tokens · esc to cancel)")
+
+    assert rate == {
+        "tokens": 240,
+        "output_tokens": 240,
+        "elapsed_seconds": 80,
+        "tokens_per_second": 3.0,
+        "direction": "↓",
+        "source": "qwen-code-pane",
+    }
+
+
+def test_qwen_token_rate_accepts_up_arrow_progress_line() -> None:
+    rate = terminal_smith.qwen_token_rate("Counting electrons... (2m 1s · ↑ 538 tokens · esc to cancel)")
+
+    assert rate == {
+        "tokens": 538,
+        "output_tokens": 538,
+        "elapsed_seconds": 121,
+        "tokens_per_second": 4.45,
+        "direction": "↑",
+        "source": "qwen-code-pane",
+    }
+
+
+def test_terminal_smith_status_includes_token_rate_from_pane(tmp_path, monkeypatch) -> None:
+    config = TerminalSmithConfig(
+        tmux_bin="/bin/tmux",
+        tmux_session="agent-smith",
+        qwen_bin="/bin/qwen",
+        qwen_home=str(tmp_path / "qwen"),
+        token_file=str(tmp_path / "token"),
+        capture_dir=str(tmp_path / "captures"),
+    )
+    controller = TerminalSmithController(config)
+
+    def fake_run(args, **_kwargs):
+        if args[1:3] == ["has-session", "-t"]:
+            return _completed(args)
+        if args[1] == "capture-pane":
+            return _completed(args, stdout="Working... (43s · ↓ 59 tokens · esc to cancel)\n")
+        if args[1] == "display-message":
+            return _completed(args, stdout=f"12345\tnode\t{tmp_path}\t1780000000\t0\n")
+        return _completed(args)
+
+    monkeypatch.setattr(terminal_smith.subprocess, "run", fake_run)
+
+    status = controller.status(include_output=True)
+
+    assert status["token_rate"]["output_tokens"] == 59
+    assert status["token_rate"]["tokens"] == 59
+    assert status["token_rate"]["elapsed_seconds"] == 43
+    assert status["token_rate"]["tokens_per_second"] == 1.37
+    assert status["token_rate"]["direction"] == "↓"
