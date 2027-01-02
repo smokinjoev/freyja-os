@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import json
 
@@ -228,9 +229,20 @@ async def upsert_tool(tool_id: str, name: str, description: str, content: str) -
         print("created", created.id, [spec["name"] for spec in specs])
 
 
-async def main() -> None:
-    for tool_id, (name, description, content) in TOOLS.items():
+async def main(argv=None) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tool", choices=sorted(TOOLS), action="append",
+                        help="Update only the named tool (repeatable).")
+    selected = parser.parse_args(argv).tool
+    for tool_id in dict.fromkeys(selected or TOOLS):
+        name, description, content = TOOLS[tool_id]
+        if tool_id == "iris_apple" and not selected:
+            installed = await Tools.get_tool_by_id(tool_id)
+            if installed and installed.content != content:
+                print("preserved custom implementation", tool_id)
+                continue
         await upsert_tool(tool_id, name, description, content)
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
